@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Lycus</string>
+    <string name="tile_label">Lycus Dinle</string>
+    <string name="service_channel_name">Lycus Sesli Dinleme</string>
+    <string name="service_channel_desc">Lycus mikrofonu etkin olduğunda görünür bildirim gösterir.</string>
+    <string name="service_notification_title">Lycus dinliyor</string>
+    <string name="service_notification_text">Hey Lycus komutunuz bekleniyor. Durdurmak için dokunun.</string>
+    <string name="service_action_stop">Durdur</string>
+    <string name="timer_channel_name">Lycus Zamanlayıcı</string>
+    <string name="timer_finished_title">Zamanlayıcı tamamlandı</string>
+</resources>

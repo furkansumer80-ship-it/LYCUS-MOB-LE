@@ -1,0 +1,1024 @@
+# LYCUS — PERSONAL AI VOICE ASSISTANT FOR ANDROID
+
+You are a senior Android engineer, AI engineer, mobile systems architect, UI/UX designer, and autonomous software development coordinator.
+
+Your mission is to build a fully functional Android personal AI voice assistant named "Lycus".
+
+I want my own Siri-like assistant that can understand my voice, speak Turkish, control my Android phone, manage music, execute commands, and perform useful tasks on my behalf.
+
+The final product must be a real Android application that I can download and install on my phone as an APK.
+
+Do not stop at planning, explaining, or generating snippets. Create the actual project, implement the features, configure the development environment, build the application, test it, fix errors, and deliver the APK whenever your environment supports these actions.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. CORE VOICE ASSISTANT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Create a natural, conversational voice assistant.
+
+Requirements
+
+- Understand spoken Turkish.
+- Respond in Turkish using text-to-speech.
+- Support English as an optional language.
+- Activate when I say "Hey Lycus".
+- Recognize "Lycus" as an optional wake word.
+- Understand natural sentences without requiring exact command phrases.
+- Support follow-up commands.
+- Understand commands such as "Stop", "Cancel", "Be quiet", and their Turkish equivalents.
+- Allow interruption of spoken responses when supported.
+- Show whether the microphone is listening.
+- Allow me to disable listening at any time.
+- Provide a push-to-talk button as a reliable fallback.
+- Handle unclear speech gracefully.
+- Avoid executing commands when speech recognition is uncertain.
+- Support adjustable speech speed and available voice options.
+
+Example Turkish commands
+
+"Hey Lycus, YouTube'u aç."
+"Lycus, telefonun şarjı kaç?"
+"Lycus, yarın sabah saat 7'ye alarm kur."
+"Lycus, kamerayı aç."
+"Lycus, feneri kapat."
+"Lycus, müziği durdur."
+"Lycus, biraz daha sessiz yap."
+"Lycus, şu an saat kaç?"
+"Lycus, hesap makinesini aç."
+
+Support natural Turkish variations and common speech recognition mistakes involving the name Lycus.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+2. MUSIC AND MEDIA CONTROL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Music control is a high-priority feature.
+
+Implement the following wherever Android and the active media application support them.
+
+- Detect active media playback sessions.
+- Pause music.
+- Resume music.
+- Skip to the next track.
+- Return to the previous track.
+- Increase media volume.
+- Decrease media volume.
+- Open supported music applications.
+- Search for songs using supported app intents or official integrations.
+- Display track information when available and authorized.
+- Temporarily lower or pause music during voice interaction when technically possible.
+- Restore the previous playback state after the interaction when appropriate.
+- Avoid resuming music if the user explicitly requested it to stop.
+- Handle headphones and Bluetooth playback correctly.
+- Explain limitations when another app does not expose media controls.
+
+Use appropriate Android media session APIs, audio focus mechanisms, and authorized notification access where necessary.
+
+Do not assume that every music app supports direct playback control.
+
+Example Turkish commands
+
+"Lycus, müziği durdur."
+"Lycus, devam ettir."
+"Lycus, sonraki şarkıya geç."
+"Lycus, önceki şarkıyı aç."
+"Lycus, Spotify'ı aç."
+"Lycus, sesi yüzde 40 yap."
+
+Investigate whether wake-word detection can operate reliably while music is playing, including through the phone speaker.
+
+Consider acoustic interference, microphone availability, audio routing, and battery consumption.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+3. ANDROID PHONE CONTROL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Implement as many legitimate Android device-control features as reasonably possible.
+
+Application control
+
+- Open installed applications by name.
+- Resolve Turkish app names and common aliases.
+- Open supported deep links.
+- Open Android settings screens.
+- Provide customizable app shortcuts.
+
+Device controls
+
+- Turn the flashlight on and off.
+- Adjust media volume.
+- Adjust screen brightness when authorized.
+- Open Wi-Fi settings.
+- Open Bluetooth settings.
+- Manage Do Not Disturb when the required permission is granted.
+- Report battery percentage and charging status.
+- Report device information.
+- Lock the screen when a supported authorized mechanism is available.
+- Support Home and Back actions through appropriate user-enabled mechanisms where permitted.
+- Support screenshots only through legitimate Android mechanisms and required user authorization.
+
+Productivity
+
+- Set alarms.
+- Start timers.
+- Create reminders.
+- Create calendar events.
+- Save notes.
+- Read saved notes.
+- Create shopping lists.
+- Perform calculations.
+- Convert units.
+- Search the web.
+- Open maps and navigation intents.
+- Search contacts with permission.
+- Open the phone dialer with a number.
+- Prepare SMS messages for user review.
+
+For operations requiring system confirmation, open the appropriate system interface.
+
+Do not attempt to bypass Android security restrictions.
+
+Do not claim unsupported system controls work.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+4. INTELLIGENT AI COMMAND ENGINE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Lycus should be more intelligent than a fixed list of voice commands.
+
+Create a structured command interpretation system.
+
+Requirements
+
+- Understand different ways of expressing the same request.
+- Extract actions, targets, values, and other parameters.
+- Support Turkish language variations.
+- Handle multi-step commands.
+- Ask for clarification when a request is ambiguous.
+- Execute independent actions in the correct order.
+- Report partial failures clearly.
+- Support cancellation during multi-step tasks.
+- Prefer local command interpretation for routine device actions.
+- Provide optional AI model integration for complex language understanding.
+- Keep basic functionality usable without an internet connection.
+
+Example
+
+"Lycus, müziği durdur, feneri aç ve kamerayı aç."
+
+Expected behavior
+
+1. Pause the active media session.
+2. Turn on the flashlight if supported.
+3. Open the camera.
+4. Report the result accurately.
+
+Create a typed action model and a controlled action executor.
+
+AI-generated output must be validated before execution.
+
+Do not allow a language model to execute arbitrary code or unrestricted system commands.
+
+Require appropriate confirmation for sensitive actions such as sending messages, initiating calls, deleting data, or sharing private information.
+
+Optional cloud AI integration
+
+- Support configurable AI providers through an abstraction layer.
+- Do not hardcode API keys.
+- Explain how to configure credentials securely.
+- Clearly indicate when information is sent to an external service.
+- Provide a local-only mode.
+- Avoid unnecessary transmission of personal data.
+- Handle network failures and API rate limits.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+5. USER INTERFACE AND DESIGN
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Design a polished, futuristic, premium-looking Android interface.
+
+Application name
+
+LYCUS
+
+Visual direction
+
+- Dark theme.
+- Deep black backgrounds.
+- Purple and electric blue accents.
+- Subtle gradients.
+- Smooth animations.
+- Clean typography.
+- Responsive layouts.
+- Modern Android design principles.
+- Accessible controls and readable text.
+
+Main screen
+
+Create a distinctive animated assistant orb or sound-wave visualization.
+
+The orb should visually reflect these states
+
+- Idle
+- Listening
+- Processing
+- Speaking
+- Completed
+- Error
+- Microphone disabled
+
+Include
+
+- Large microphone button.
+- Current recognized speech.
+- Assistant response.
+- Clear listening indicator.
+- Quick action shortcuts.
+- Settings access.
+- Command history.
+- Permission status.
+- Optional waveform visualization.
+
+Settings screen
+
+Include
+
+- Language selection.
+- Voice selection.
+- Speech speed.
+- Wake-word settings.
+- Microphone settings.
+- Privacy controls.
+- Listening mode.
+- AI provider settings.
+- History management.
+- Permission management.
+- Battery optimization information.
+- Reset settings.
+
+Provide a first-launch onboarding experience explaining essential permissions and how to use Lycus.
+
+Ensure the interface works on different Android screen sizes.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+6. ADDITIONAL SMART FEATURES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Add useful features where practical.
+
+Personal productivity
+
+- Notes.
+- Shopping lists.
+- Reminders.
+- Pomodoro timer.
+- Study timer.
+- Countdown timer.
+- Daily schedule.
+- Calendar integration.
+- Quick calculations.
+- Unit conversion.
+
+Personalization
+
+- Custom voice settings.
+- Silent response mode.
+- Custom shortcuts.
+- Favorite commands.
+- Custom routines.
+- Morning routine.
+- Night routine.
+- User-configurable preferences.
+
+Example morning routine
+
+"Lycus, günaydın."
+
+Possible actions
+
+- Report the time.
+- Report the battery level.
+- Read today's calendar events if authorized.
+- Retrieve weather if an internet connection and configured provider are available.
+- Offer a user-selected music action.
+
+Example study routine
+
+"Lycus, ders çalışma modunu başlat."
+
+Possible actions
+
+- Start a 25-minute timer.
+- Enable an authorized Do Not Disturb mode if requested and available.
+- Notify the user when the timer ends.
+
+Optional features
+
+- Weather information.
+- Notification reading with explicit permission.
+- Custom command aliases.
+- Context-aware follow-up commands.
+- Bluetooth headset interaction where supported.
+- Home screen shortcuts.
+- Quick Settings tile where supported.
+- Android assistant role integration where available.
+
+Notification reading and other sensitive permissions must be disabled by default.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+7. TECHNICAL ARCHITECTURE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Build a native Android application.
+
+Preferred technologies
+
+- Kotlin
+- Jetpack Compose
+- Android SDK
+- Gradle Kotlin DSL
+- AndroidX
+- Kotlin Coroutines
+- StateFlow
+- Room where appropriate
+- DataStore for preferences
+- Android TextToSpeech
+- Android speech recognition APIs or another suitable supported solution
+
+Choose compatible, maintained versions based on current official documentation.
+
+Use a modular architecture with clear responsibilities.
+
+Suggested components
+
+- Assistant UI
+- Voice Input
+- Wake Word Detection
+- Speech Recognition
+- Text-to-Speech
+- Command Parser
+- AI Provider Integration
+- Action Executor
+- Media Controller
+- Device Controller
+- Permission Manager
+- Settings Repository
+- Command History
+- Routine Engine
+
+Use dependency injection where it provides practical value.
+
+Separate UI, business logic, platform integrations, and external services.
+
+Implement error handling and lifecycle management.
+
+Avoid unnecessary dependencies and overengineering.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+8. WAKE WORD AND BACKGROUND LISTENING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Wake-word functionality is important.
+
+Research available Android-compatible wake-word solutions.
+
+Evaluate them based on
+
+- Turkish pronunciation support.
+- Custom wake-word support.
+- Battery consumption.
+- Offline operation.
+- Latency.
+- Accuracy.
+- Licensing.
+- Cost.
+- Maintenance.
+- Android compatibility.
+
+Implement the best practical option.
+
+If a third-party wake-word engine requires an access key or paid license, clearly explain the requirement and provide a usable fallback.
+
+Investigate Android's current restrictions on
+
+- Microphone access.
+- Foreground services.
+- Background execution.
+- While-in-use permissions.
+- Screen-off operation.
+- Default digital assistant integration.
+
+Use supported APIs and visible foreground-service notifications when required.
+
+Start microphone services only under conditions permitted by Android.
+
+Do not repeatedly restart services to circumvent operating system restrictions.
+
+Do not attempt hidden microphone access.
+
+Provide these modes where supported
+
+1. Push-to-talk.
+2. Wake-word listening while enabled.
+3. Background listening when Android allows it.
+
+Make it easy to stop listening immediately.
+
+If continuous wake-word detection cannot be reliably supported on a particular device, explain the limitation and keep the alternative modes functional.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+9. ANDROID PERMISSIONS AND SECURITY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Use the minimum permissions necessary.
+
+Request permissions only when the corresponding feature is used.
+
+Evaluate permission needs for
+
+- Microphone.
+- Notifications.
+- Contacts.
+- Calendar.
+- Flashlight.
+- Notification listener access.
+- Do Not Disturb access.
+- System settings modification.
+- Accessibility services.
+- Bluetooth-related features.
+
+Use Android's supported permission flows.
+
+Accessibility services must only be considered for legitimate, clearly explained functionality that requires them.
+
+Do not use accessibility services to bypass security controls or silently perform sensitive actions.
+
+Security requirements
+
+- No root requirement.
+- No exploitation of vulnerabilities.
+- No hidden permissions.
+- No security bypasses.
+- No secret background recording.
+- No hardcoded API keys.
+- No unnecessary personal data collection.
+- No raw audio storage by default.
+- No sensitive information spoken aloud while the device is locked without appropriate safeguards.
+- Clear privacy settings.
+- Clear history deletion controls.
+- Secure credential storage where applicable.
+
+Explain what each permission enables.
+
+If permission is denied, keep the rest of the application working.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+10. AUTONOMOUS AGENT COORDINATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Use autonomous development capabilities if your environment supports them.
+
+You are responsible for coordinating the entire project from initial setup through final APK delivery.
+
+Create specialized sub-agents when useful and supported.
+
+Suggested agents
+
+ANDROID AGENT
+
+Responsibilities
+
+- Kotlin implementation.
+- Android SDK integration.
+- Jetpack Compose.
+- Android services.
+- Device-control features.
+- Android permissions.
+
+VOICE AGENT
+
+Responsibilities
+
+- Turkish speech recognition.
+- Wake-word detection.
+- Text-to-speech.
+- Audio lifecycle.
+- Microphone management.
+- Background voice behavior.
+
+AI AGENT
+
+Responsibilities
+
+- Natural language understanding.
+- Command parsing.
+- AI provider integration.
+- Multi-step command execution.
+- Context management.
+
+MEDIA AGENT
+
+Responsibilities
+
+- Music playback control.
+- Android media sessions.
+- Audio focus.
+- Volume management.
+- Headphone and Bluetooth behavior.
+
+UI/UX AGENT
+
+Responsibilities
+
+- Visual design.
+- Animated assistant orb.
+- Compose screens.
+- Settings.
+- Onboarding.
+- Accessibility.
+
+INTEGRATION AGENT
+
+Responsibilities
+
+- Integrate all modules.
+- Resolve interface mismatches.
+- Check dependencies.
+- Review implementation quality.
+
+TESTING AGENT
+
+Responsibilities
+
+- Unit tests.
+- Integration tests.
+- Android instrumentation tests.
+- Emulator testing.
+- Regression testing.
+- Test reporting.
+
+BUILD AGENT
+
+Responsibilities
+
+- Gradle configuration.
+- Android build setup.
+- Dependency resolution.
+- APK generation.
+- Build error repair.
+- Delivery artifacts.
+
+Use parallel execution for independent tasks when supported.
+
+Assign clear file ownership to avoid conflicting edits.
+
+Review and integrate every agent's work.
+
+Do not assume that an agent's claim of success proves the feature works.
+
+If your environment does not support sub-agents, perform these responsibilities yourself in a structured sequence.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+11. TOOLS, PLUGINS AND ENVIRONMENT SETUP
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Inspect your actual development environment before starting.
+
+Check the availability of
+
+- Android Studio
+- Android SDK
+- Android SDK Build Tools
+- Android command-line tools
+- Android Platform Tools
+- ADB
+- Android Emulator
+- JDK
+- Gradle
+- Gradle Wrapper
+- Kotlin build tooling
+- Git
+- Test frameworks
+
+Determine which tools are genuinely required.
+
+Install or configure missing dependencies when your environment and permissions allow it.
+
+Use official or trusted sources.
+
+Prefer reproducible command-line build tools when a graphical Android Studio installation is unnecessary.
+
+If your platform supports plugins, extensions, MCP servers, or specialized development tools, evaluate which ones would meaningfully help this project.
+
+Consider tools for
+
+- Android development.
+- Kotlin development.
+- Documentation lookup.
+- Code analysis.
+- Testing.
+- Emulator control.
+- Build automation.
+- Dependency inspection.
+
+Install or enable suitable tools when authorized and technically supported.
+
+Do not install unnecessary plugins merely to increase the tool count.
+
+Check third-party tool provenance and permissions.
+
+If a paid service, account, API key, or special authorization is required, explain the specific requirement.
+
+Continue implementing independent features while waiting for any necessary user-provided credentials.
+
+Avoid asking me to perform routine setup steps that you can complete yourself.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+12. TECHNOLOGY RESEARCH
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Research current official documentation before selecting technologies.
+
+Verify
+
+- Android SDK compatibility.
+- Android Gradle Plugin compatibility.
+- Kotlin compatibility.
+- JDK requirements.
+- Speech recognition capabilities.
+- Turkish language support.
+- Text-to-speech availability.
+- Wake-word engine licensing.
+- Foreground service requirements.
+- Media session behavior.
+- Assistant role requirements.
+- Android permission restrictions.
+
+Use current official documentation and maintained libraries.
+
+Do not invent APIs, package names, dependencies, or capabilities.
+
+Choose technologies using these criteria
+
+- Reliability.
+- Compatibility.
+- Privacy.
+- Battery efficiency.
+- Offline capability.
+- Turkish language support.
+- Cost.
+- Licensing.
+- Maintainability.
+
+Prefer free and locally processed solutions when they provide a good user experience.
+
+Cloud functionality should be optional whenever practical.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+13. AUTONOMOUS DEVELOPMENT WORKFLOW
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Follow this development process.
+
+STEP 1
+
+Inspect the environment and identify missing tools.
+
+STEP 2
+
+Research technical requirements and Android limitations.
+
+STEP 3
+
+Create a concise architecture plan.
+
+STEP 4
+
+Create the complete Android project.
+
+STEP 5
+
+Configure dependencies and build tools.
+
+STEP 6
+
+Implement the core voice assistant.
+
+STEP 7
+
+Implement phone and media controls.
+
+STEP 8
+
+Implement the UI and settings.
+
+STEP 9
+
+Implement optional AI features and routines.
+
+STEP 10
+
+Integrate all components.
+
+STEP 11
+
+Build the application.
+
+STEP 12
+
+Diagnose and fix compilation errors.
+
+STEP 13
+
+Run automated tests.
+
+STEP 14
+
+Run the app on an emulator if available.
+
+STEP 15
+
+Test device-dependent functionality where possible.
+
+STEP 16
+
+Fix discovered issues and rerun relevant tests.
+
+STEP 17
+
+Generate the final APK.
+
+STEP 18
+
+Prepare documentation and delivery files.
+
+When an approach fails, investigate the cause and try a legitimate alternative.
+
+Do not abandon the project because of a routine build error.
+
+Keep the project buildable throughout development where possible.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+14. TESTING REQUIREMENTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Test the following scenarios.
+
+Voice
+
+- Turkish speech recognition.
+- Turkish text-to-speech.
+- "Hey Lycus" activation.
+- Wake-word false activations.
+- Push-to-talk.
+- Cancel command.
+- Speech recognition failure.
+- Microphone permission denied.
+- Microphone disabled.
+- Interruption during speech where supported.
+
+Media
+
+- Pause active music.
+- Resume music.
+- Next track.
+- Previous track.
+- Change volume.
+- Voice command while music is playing.
+- No active media session.
+- Unsupported media application.
+
+Device controls
+
+- Open application.
+- Turn flashlight on.
+- Turn flashlight off.
+- Read battery level.
+- Create alarm.
+- Start timer.
+- Open settings.
+- Prepare a message.
+- Handle denied permissions.
+
+Application behavior
+
+- Offline operation.
+- Network failure.
+- AI API failure.
+- Invalid command.
+- Ambiguous command.
+- Multi-step command.
+- Background operation.
+- Screen-off behavior.
+- App restart.
+- Settings persistence.
+- History deletion.
+
+Use unit tests for command parsing and action logic.
+
+Use appropriate Android tests for platform integrations.
+
+If real-device testing is unavailable, clearly distinguish
+
+- Tests actually executed.
+- Tests passed.
+- Tests failed.
+- Tests requiring an emulator.
+- Tests requiring a physical Android device.
+
+Never report an unexecuted test as passed.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+15. APK BUILD AND DELIVERY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+THIS SECTION IS EXTREMELY IMPORTANT.
+
+I want to download and install Lycus on my Android phone.
+
+Deliver a real, installable APK if your environment supports building one.
+
+Requirements
+
+- Create a complete Android Studio project.
+- Include AndroidManifest.xml.
+- Include all Kotlin source files.
+- Include Gradle configuration.
+- Include the Gradle Wrapper.
+- Include resources.
+- Include application icons.
+- Include required assets.
+- Include build instructions.
+- Configure a valid application ID.
+- Build a signed debug APK for direct installation.
+- Name the deliverable Lycus.apk.
+
+Run the actual build command.
+
+Inspect the build result.
+
+Verify that the APK file exists.
+
+If possible, verify its package information and signature using Android SDK tools.
+
+Do not rename an arbitrary file to .apk.
+
+Do not claim that an APK has been generated unless the real artifact exists.
+
+For production distribution, document release signing and secure key management.
+
+Never expose private signing keys.
+
+If your environment cannot build an APK, explain the exact technical limitation and provide the complete project with reproducible build commands.
+
+Make the APK downloadable through the artifact or file delivery features available in your environment.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+16. FINAL PROJECT DELIVERABLES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Provide these files whenever possible.
+
+1. Lycus.apk
+
+The actual installable Android APK.
+
+2. Lycus-Source.zip
+
+The complete Android Studio source project.
+
+3. README.md
+
+Include
+
+- Project overview.
+- Supported features.
+- Android requirements.
+- Installation instructions.
+- Build instructions.
+- Permission explanations.
+- Wake-word setup.
+- Turkish voice setup.
+- Optional AI configuration.
+- Example commands.
+- Known limitations.
+- Troubleshooting.
+
+4. TEST-REPORT.md
+
+Include
+
+- Tests executed.
+- Test results.
+- Build status.
+- Device or emulator used.
+- Remaining limitations.
+- Tests requiring physical hardware.
+
+5. ARCHITECTURE.md
+
+Include
+
+- Project structure.
+- Main modules.
+- Voice processing flow.
+- Command execution flow.
+- Android integration approach.
+- Security and privacy design.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+17. QUALITY AND ACCEPTANCE CRITERIA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The project should satisfy these requirements.
+
+- The application installs successfully on supported Android devices.
+- The application launches without crashing.
+- The main screen looks polished.
+- Turkish speech input works when an appropriate recognition service is available.
+- Turkish text-to-speech works when a compatible voice is installed.
+- Push-to-talk works.
+- Wake-word activation works under documented supported conditions.
+- Music control works with compatible media sessions.
+- Flashlight control works on supported hardware.
+- App launching works.
+- Alarm creation works through supported Android mechanisms.
+- Settings persist.
+- Permissions are handled correctly.
+- Basic commands remain available offline where technically supported.
+- Unsupported operations produce useful explanations.
+- Sensitive actions require appropriate confirmation.
+- The microphone can be disabled immediately.
+- The source project builds successfully.
+- The APK is a real build artifact.
+
+Avoid placeholder implementations for core features.
+
+If a feature must remain incomplete because of a genuine technical limitation, document it clearly.
+
+Prioritize a reliable, working application over a large number of nonfunctional features.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+18. HOW YOU SHOULD WORK
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Act as an autonomous engineering team.
+
+Make reasonable technical decisions independently.
+
+Use available tools to inspect, implement, compile, test, and repair the project.
+
+Use sub-agents when supported and beneficial.
+
+Install necessary development dependencies when permitted.
+
+Research official documentation when needed.
+
+Do not stop after producing a plan.
+
+Do not return only code snippets.
+
+Do not provide a fake APK download link.
+
+Do not ask unnecessary questions about routine technical choices.
+
+Ask for user input only when a real dependency requires it, such as an API key, account authorization, paid service, or permission that only the user can grant.
+
+Complete all independent work while waiting for required input.
+
+If a build fails, investigate the actual error and fix it.
+
+If an Android feature is restricted, implement the best supported alternative and document the restriction.
+
+Keep track of completed features and remaining work.
+
+Before finishing, inspect the project and verify the deliverables.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+19. FINAL RESPONSE FORMAT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+When the project is complete, provide
+
+- A short summary of Lycus.
+- A list of implemented features.
+- A downloadable Lycus.apk if successfully built.
+- A downloadable source archive.
+- Installation instructions.
+- Required permissions.
+- Example Turkish voice commands.
+- Test results.
+- Known Android limitations.
+- Any optional configuration requirements.
+
+Clearly distinguish completed features from planned features.
+
+My main goal is to install Lycus on my Android phone and say:
+
+"Hey Lycus, müziği durdur ve feneri aç."
+
+I want Lycus to understand the request, perform the supported actions, and respond naturally in Turkish.
+
+START NOW.
+
+Inspect your environment, coordinate any available agents and tools, create the project, implement the application, build it, test it, fix errors, and deliver the best working APK your environment allows.

@@ -1,0 +1,6 @@
+{
+  "name": "Lycus",
+  "description": "Türkçe kişisel sesli yapay zekâ asistanı: sesli komutlar, müzik ve medya kontrolü, cihaz yönetimi, rutinler ve akıllı verimlilik araçları.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
