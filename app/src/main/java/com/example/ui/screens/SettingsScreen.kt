@@ -76,6 +76,8 @@ fun SettingsScreen(
     onStopWakeService: () -> Unit,
     onRequestPermission: (String) -> Unit,
     onOpenSpecialPermission: (String) -> Unit,
+    onOpenIntegrations: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
     onResetSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -100,6 +102,39 @@ fun SettingsScreen(
                     color = TextPrimary,
                     modifier = Modifier.padding(bottom = 4.dp)
                 )
+            }
+
+            // Quick links to Phase 2 Integrations & Diagnostics screens
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        onClick = onOpenIntegrations,
+                        shape = RoundedCornerShape(16.dp),
+                        color = SurfaceLayer,
+                        border = BorderStroke(1.dp, SubtleBorder),
+                        modifier = Modifier.weight(1f).testTag("open_integrations_button")
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text("Entegrasyonlar", style = MaterialTheme.typography.titleSmall, color = ElectricBlue)
+                            Text("Uygulama yetenek matrisi", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        }
+                    }
+                    Surface(
+                        onClick = onOpenDiagnostics,
+                        shape = RoundedCornerShape(16.dp),
+                        color = SurfaceLayer,
+                        border = BorderStroke(1.dp, SubtleBorder),
+                        modifier = Modifier.weight(1f).testTag("open_diagnostics_button")
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text("Tanılama & Test", style = MaterialTheme.typography.titleSmall, color = ElectricBlue)
+                            Text("AI testi ve hata günlüğü", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        }
+                    }
+                }
             }
 
             // Voice & Language
@@ -148,10 +183,10 @@ fun SettingsScreen(
                     )
 
                     SwitchRow(
-                        label = "Ses Dalgası Animasyonu",
-                        subtitle = "Küre altında canlı ses dalgası göster",
-                        checked = settings.waveformEnabled,
-                        onCheckedChange = { c -> onUpdateSettings { it.copy(waveformEnabled = c) } }
+                        label = "Azaltılmış Hareket (Erişilebilirlik)",
+                        subtitle = "6 çizgili simge animasyonlarını sadeleştirir",
+                        checked = settings.reducedMotion,
+                        onCheckedChange = { c -> onUpdateSettings { it.copy(reducedMotion = c) } }
                     )
 
                     if (availableVoices.isNotEmpty()) {
@@ -183,12 +218,12 @@ fun SettingsScreen(
                 SettingsCard(title = "Uyandırma Kelimesi & Dinleme", icon = Icons.Filled.Hearing) {
                     SwitchRow(
                         label = "Uyandırma Kelimesi Filtresi",
-                        subtitle = "Arka plan dinlemesinde yalnızca uyandırma kelimesiyle yanıt ver",
+                        subtitle = "Arka plan dinlemesinde yalnızca uyandırma ifadesiyle yanıt ver",
                         checked = settings.wakeWordEnabled,
                         onCheckedChange = { c -> onUpdateSettings { it.copy(wakeWordEnabled = c) } }
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Hey Lycus", "Lycus").forEach { phrase ->
+                        listOf("Lycus, uyan", "Hey Lycus", "Lycus").forEach { phrase ->
                             FilterChip(
                                 selected = settings.wakeWordPhrase == phrase,
                                 onClick = { onUpdateSettings { it.copy(wakeWordPhrase = phrase) } },
@@ -284,6 +319,18 @@ fun SettingsScreen(
                         subtitle = "Cihaz kilitliyken not, liste ve mesaj bilgilerini sesli okuma",
                         checked = settings.lockScreenPrivacyGuard,
                         onCheckedChange = { c -> onUpdateSettings { it.copy(lockScreenPrivacyGuard = c) } }
+                    )
+                    SwitchRow(
+                        label = "Komut Geçmişini Kaydet",
+                        subtitle = "Kapalıyken yeni komutlar cihaz geçmişine yazılmaz",
+                        checked = settings.historyStorageEnabled,
+                        onCheckedChange = { c -> onUpdateSettings { it.copy(historyStorageEnabled = c) } }
+                    )
+                    SwitchRow(
+                        label = "Anonim Tanılama Günlüğü",
+                        subtitle = "API anahtarı veya mesaj içeriği olmadan yalnızca hata kodlarını tutar",
+                        checked = settings.diagnosticLoggingEnabled,
+                        onCheckedChange = { c -> onUpdateSettings { it.copy(diagnosticLoggingEnabled = c) } }
                     )
                     Text("Varsayılan Hava Durumu Şehri", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

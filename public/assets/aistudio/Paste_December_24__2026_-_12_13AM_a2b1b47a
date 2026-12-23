@@ -1,0 +1,1070 @@
+# LYCUS — CRITICAL BUG FIXING, VOICE RELIABILITY & AI CONNECTION RECOVERY
+
+## MISSION
+
+You are the senior Android reliability engineer responsible for the existing Lycus application.
+
+The application currently exhibits real runtime problems.
+
+Reported issues
+
+1. Voice recognition sometimes fails.
+2. Ordinary conversational messages sometimes trigger the Turkish error:
+   "Yapay zekâ bağlantısında sorun oluştu."
+3. The AI conversation feature may fail even when the user simply wants to chat.
+4. Messaging occasionally produces errors.
+5. Other undiscovered bugs may exist throughout the application.
+
+Your responsibility is to investigate the actual codebase, identify root causes, repair the implementation, and verify the fixes.
+
+Treat this as a comprehensive reliability upgrade.
+
+Preserve the existing Lycus features, six-line animated identity, modern interface, voice commands, app integrations, and device controls.
+
+Do not merely replace error messages, suppress exceptions, or add superficial retries.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+01 — COMPLETE BUG AUDIT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Inspect the entire existing project.
+
+Review
+
+- Voice recognition.
+- Wake-word detection.
+- Text-to-speech.
+- AI chat.
+- AI provider integration.
+- Network requests.
+- Messaging.
+- Conversation history.
+- Command parsing.
+- Task execution.
+- Application launching.
+- Application interaction.
+- Media controls.
+- Android permissions.
+- Background services.
+- Lifecycle management.
+- Persistent storage.
+- UI state management.
+- Navigation.
+- Error handling.
+- Gradle dependencies.
+
+Search for
+
+- Crashes.
+- Unhandled exceptions.
+- Incorrect assumptions.
+- Null pointer failures.
+- Race conditions.
+- Duplicate requests.
+- Infinite loops.
+- Stale state.
+- Memory leaks.
+- Incorrect coroutine cancellation.
+- Invalid API requests.
+- Missing permissions.
+- Invalid configuration.
+- Unhandled HTTP responses.
+- Lifecycle-related bugs.
+- Incorrect loading states.
+- Broken navigation.
+- Unreliable background behavior.
+
+Inspect existing logs, stack traces, tests, and reproduction information when available.
+
+Create a prioritized bug list.
+
+Use severity levels
+
+- Critical
+- High
+- Medium
+- Low
+
+For every confirmed bug, record
+
+- Symptoms.
+- Affected component.
+- Root cause.
+- Evidence.
+- Fix.
+- Regression test.
+- Verification status.
+
+Clearly distinguish confirmed bugs from suspected issues.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+02 — FIX SPEECH RECOGNITION ERRORS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Speech recognition reliability is a major priority.
+
+Investigate why voice recognition sometimes fails.
+
+Review
+
+- Android SpeechRecognizer lifecycle.
+- RecognitionListener callbacks.
+- Recognition intents.
+- Language configuration.
+- Microphone permissions.
+- Recognition service availability.
+- Audio input routing.
+- Recognition timeouts.
+- Speech recognizer busy states.
+- Duplicate startListening calls.
+- Stop and cancel handling.
+- Resource cleanup.
+- Device microphone contention.
+- Bluetooth microphone behavior.
+- Offline recognition availability.
+- Interactions between TTS and speech recognition.
+- Interactions between wake-word detection and full speech recognition.
+
+Verify the current official Android documentation for the APIs used.
+
+Handle relevant recognition errors explicitly, including
+
+- ERROR_AUDIO
+- ERROR_CLIENT
+- ERROR_INSUFFICIENT_PERMISSIONS
+- ERROR_NETWORK
+- ERROR_NETWORK_TIMEOUT
+- ERROR_NO_MATCH
+- ERROR_RECOGNIZER_BUSY
+- ERROR_SERVER
+- ERROR_SPEECH_TIMEOUT
+
+Handle additional error codes supported by the project's Android SDK level.
+
+Do not treat every recognition error as an internet connection failure.
+
+Implement a lifecycle-aware voice state machine.
+
+Suggested states
+
+Idle
+Ready
+Listening
+Recognizing
+Processing
+Speaking
+Recovering
+PermissionRequired
+Unavailable
+Cancelled
+Error
+
+Ensure
+
+- Only one recognition session owns the microphone at a time.
+- Duplicate recognition starts are prevented.
+- Recognition resources are released appropriately.
+- Cancellation stops pending recognition.
+- Old callbacks cannot overwrite a newer session.
+- Recognition does not restart forever after a failure.
+- Temporary errors use bounded recovery.
+- Permanent permission errors require appropriate user action.
+- Speech recognition does not interpret Lycus's own TTS output as a command.
+- Microphone status in the UI always reflects actual state.
+
+Use the appropriate main-thread requirements for Android speech APIs.
+
+Support Turkish recognition using a suitable locale such as tr-TR where supported.
+
+Verify actual language availability on the device.
+
+Do not assume offline Turkish recognition is available everywhere.
+
+Provide push-to-talk and text input fallbacks.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+03 — FIX WAKE-WORD RELIABILITY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Investigate the wake phrase
+
+"Lycus, uyan."
+
+Also test supported alternatives
+
+"Hey Lycus."
+"Lycus."
+
+Check whether failures originate from
+
+- Missing wake-word engine configuration.
+- Unsupported language.
+- Incorrect pronunciation model.
+- Missing access key.
+- Microphone ownership conflicts.
+- Android background restrictions.
+- Foreground-service restrictions.
+- Audio routing.
+- Excessive sensitivity.
+- Low sensitivity.
+- Recognition during music playback.
+- TTS feedback.
+- Service lifecycle errors.
+- Device battery restrictions.
+
+Separate wake-word detection from full command recognition.
+
+Implement a clear handoff between the two.
+
+After detection
+
+1. Mark wake-word detection as triggered.
+2. Release or coordinate microphone ownership.
+3. Start command recognition when permitted.
+4. Update the six-line animation.
+5. Process the recognized request.
+6. Return to the appropriate listening state.
+
+Avoid duplicate activation.
+
+Use a cooldown when appropriate.
+
+Do not restart services indefinitely to bypass Android restrictions.
+
+If background activation is unavailable, provide a working fallback.
+
+Document actual support for
+
+- App visible.
+- App backgrounded.
+- Screen off.
+- Device locked.
+- Music playing.
+- Bluetooth connected.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+04 — FIX AI CONNECTION ERRORS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+This is a critical issue.
+
+The user reports seeing
+
+"Yapay zekâ bağlantısında sorun oluştu."
+
+even during normal conversations.
+
+Investigate the actual AI request pipeline.
+
+Inspect
+
+- Provider configuration.
+- API endpoint.
+- API version.
+- Model identifier.
+- Authentication configuration.
+- Request headers.
+- Request body.
+- JSON serialization.
+- Response deserialization.
+- Network permissions.
+- HTTPS configuration.
+- DNS failures.
+- TLS failures.
+- Connection timeouts.
+- Read timeouts.
+- Provider rate limits.
+- Account quota.
+- Billing-related provider responses.
+- Model availability.
+- Unsupported request parameters.
+- Incorrect response schema.
+- Streaming implementation.
+- Conversation history size.
+- Context-window limits.
+- Duplicate submissions.
+- Cancellation.
+- Coroutine exceptions.
+- UI error mapping.
+
+Verify the provider integration against current official documentation.
+
+Do not invent API endpoints or model identifiers.
+
+Identify whether the application actually has a valid configured AI provider.
+
+Never hardcode a secret API key.
+
+Never include real credentials in logs, source control, screenshots, or diagnostic exports.
+
+If credentials are missing, display a clear configuration message.
+
+For example
+
+"Yapay zekâ sağlayıcısı henüz yapılandırılmadı."
+
+If authentication fails
+
+"Yapay zekâ bağlantısı doğrulanamadı. Sağlayıcı ayarlarını kontrol et."
+
+If there is no internet connection
+
+"İnternet bağlantısı yok. Bağlantı geldiğinde tekrar deneyebilirsin."
+
+If the provider is rate-limiting requests
+
+"Çok fazla istek gönderildi. Biraz sonra tekrar deneyebilirsin."
+
+If the provider is temporarily unavailable
+
+"Yapay zekâ hizmeti şu anda yanıt vermiyor."
+
+Do not display all failures as the same generic connection error.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+05 — HTTP AND NETWORK ERROR CLASSIFICATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Create a typed network error model.
+
+Handle relevant cases such as
+
+HTTP 400
+Invalid or unsupported request parameters.
+
+HTTP 401
+Authentication failure.
+
+HTTP 403
+Permission or access restrictions.
+
+HTTP 404
+Incorrect endpoint or unavailable resource.
+
+HTTP 408
+Request timeout where applicable.
+
+HTTP 429
+Rate limiting or quota restrictions.
+
+HTTP 500–599
+Provider-side failures.
+
+Also handle
+
+- Unknown host.
+- Connection refused.
+- TLS certificate failure.
+- Socket timeout.
+- Connection interruption.
+- Invalid JSON.
+- Empty response.
+- Unexpected response format.
+- Stream interruption.
+- User cancellation.
+
+Interpret provider-specific error bodies safely.
+
+Do not assume every status code has identical meaning across providers.
+
+Distinguish quota exhaustion from temporary rate limits when the provider supplies that information.
+
+Use bounded exponential backoff with jitter for appropriate transient failures.
+
+Respect Retry-After where applicable.
+
+Do not automatically retry invalid credentials, malformed requests, or permanent failures.
+
+Avoid duplicate AI requests and duplicate charges.
+
+Do not automatically replay a request that may already have been processed without considering its semantics.
+
+Preserve normal TLS certificate validation.
+
+Never disable security checks to make a failing connection appear successful.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+06 — REPAIR NORMAL AI CONVERSATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Lycus must support ordinary conversation.
+
+Examples
+
+"Merhaba Lycus."
+"Bugün nasılsın?"
+"Bana Kotlin'i açıkla."
+"Bir çalışma programı hazırlayalım."
+"Az önce söylediğini kısaca anlat."
+"Biraz daha detay ver."
+
+Separate conversational messages from device-control commands.
+
+Use a clear intent routing model.
+
+Suggested categories
+
+Conversation
+DeviceCommand
+MediaCommand
+ApplicationCommand
+MessagingCommand
+RoutineCommand
+Clarification
+Unknown
+
+Ordinary chat must not be incorrectly routed into the Android action executor.
+
+Device commands should not require a cloud AI request when local parsing can handle them.
+
+For ambiguous requests, ask a short clarification.
+
+Ensure conversation history uses the provider's required message format.
+
+Correctly manage
+
+- User messages.
+- Assistant messages.
+- System instructions where supported.
+- Conversation IDs.
+- Message ordering.
+- Loading state.
+- Streaming state.
+- Failed messages.
+- Retry actions.
+- Cancellation.
+- History persistence.
+
+Do not send empty messages.
+
+Do not duplicate the same message when the user taps Send twice.
+
+Keep the draft available if a request fails.
+
+Allow the user to retry a failed message.
+
+Avoid sending the entire history indefinitely.
+
+Implement a sensible context-management strategy.
+
+Preserve the user's visible conversation while managing the provider's context limits.
+
+If the AI provider is unavailable, keep local device commands operational.
+
+Do not fabricate AI responses when no model response was received.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+07 — AI PROVIDER ABSTRACTION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Inspect the existing provider architecture.
+
+If necessary, introduce a clean provider interface.
+
+Suggested responsibilities
+
+AiProvider
+AiRequest
+AiResponse
+AiError
+ConversationRepository
+ConversationUseCase
+ProviderConfiguration
+CredentialStore
+
+Support the provider actually configured by the project.
+
+Avoid adding unnecessary providers solely to increase feature count.
+
+If multiple providers already exist, verify each adapter independently.
+
+Provide configuration validation.
+
+Add a user-initiated connection test when practical.
+
+Show
+
+- Selected provider.
+- Selected model.
+- Configuration status.
+- Last successful connection time where appropriate.
+- Sanitized error details.
+
+Never display complete secret keys.
+
+Store credentials using an appropriate secure Android storage mechanism.
+
+Do not embed private server credentials in a distributable APK.
+
+If a backend is needed to protect service credentials, document and implement the appropriate architecture.
+
+Do not claim that a missing or invalid API key can be repaired automatically.
+
+Explain the exact user action required.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+08 — FIX MESSAGE AND SMS ERRORS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Investigate messaging separately from AI chat.
+
+Review
+
+- Contact lookup.
+- Phone number normalization.
+- SMS URI construction.
+- Unicode encoding.
+- Intent resolution.
+- Default messaging application availability.
+- Compose screen launch.
+- Missing permissions.
+- Activity lifecycle.
+- User cancellation.
+- Multiple matching contacts.
+- Empty recipient.
+- Empty message.
+- Long messages.
+
+Use supported Android messaging compose mechanisms.
+
+Avoid unnecessary SMS permissions.
+
+Do not silently send messages.
+
+Open the system compose screen for user review.
+
+Handle cases where no suitable application is installed.
+
+Test Turkish text including
+
+Ç, Ğ, İ, Ö, Ş, Ü, ı
+
+If a message cannot be prepared, show the exact user-relevant reason.
+
+Do not report that a message was sent merely because the compose screen opened.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+09 — CONNECTION STATUS AND OFFLINE BEHAVIOR
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Implement reliable connectivity state handling.
+
+Use appropriate Android connectivity APIs.
+
+Do not equate Wi-Fi connection with guaranteed internet access.
+
+Do not assume a network is usable merely because an interface exists.
+
+Handle
+
+- Wi-Fi.
+- Mobile data.
+- Network switching.
+- Captive portals.
+- Temporary loss of connectivity.
+- Server unavailability.
+- Slow connections.
+
+Keep local functions usable where supported.
+
+Examples
+
+- Open applications.
+- Read battery level.
+- Adjust media volume.
+- Toggle flashlight.
+- Create local notes.
+- Start local timers.
+- Parse supported local commands.
+
+Voice recognition may still require a network depending on the installed recognition service.
+
+Explain that limitation accurately.
+
+When cloud AI is unavailable
+
+- Preserve the user's message.
+- Show a clear status.
+- Offer retry.
+- Keep the interface responsive.
+- Continue supporting independent local features.
+
+Avoid endless loading indicators.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+10 — UI AND SIX-LINE ANIMATION ERROR STATES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Integrate reliability states into Lycus's visual system.
+
+The six-line symbol should reflect actual application state.
+
+Support
+
+Idle
+Listening
+Recognizing
+Thinking
+Connecting
+Speaking
+Completed
+Offline
+PermissionRequired
+Recovering
+Error
+
+When an AI request is active
+
+- Show the appropriate processing state.
+- Keep cancellation available.
+- Avoid misleading progress percentages.
+
+When a request fails
+
+- Stop the processing animation.
+- Display a clear Turkish explanation.
+- Offer an appropriate recovery action.
+- Preserve the user's draft.
+- Return to a stable state.
+
+When recognition fails
+
+- Stop or reset the active listening state correctly.
+- Offer retry.
+- Offer text input.
+- Avoid repeatedly playing error sounds.
+
+Do not use aggressive flashing.
+
+Respect reduced-motion settings.
+
+Do not leave the microphone indicator active if recording has stopped.
+
+Do not show successful completion when execution failed.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+11 — LIFECYCLE AND CONCURRENCY REPAIR
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Inspect coroutine scopes, flows, services, activities, and ViewModels.
+
+Check for
+
+- GlobalScope usage.
+- Uncancelled jobs.
+- Duplicate collectors.
+- Multiple concurrent AI requests.
+- Multiple speech recognizers.
+- Stale callbacks.
+- UI updates from inappropriate threads.
+- Activity references retained by long-lived objects.
+- Service leaks.
+- Race conditions.
+- Process recreation issues.
+- Incorrect saved state.
+- Navigation after an activity has been destroyed.
+
+Use structured concurrency.
+
+Respect coroutine cancellation.
+
+Do not swallow CancellationException.
+
+Use lifecycle-aware state collection.
+
+Cancel obsolete work.
+
+Prevent duplicate execution.
+
+Use immutable UI state where practical.
+
+Represent asynchronous requests explicitly.
+
+Suggested chat states
+
+Idle
+Submitting
+Streaming
+Completed
+Failed
+Cancelled
+
+Ensure rotation or activity recreation does not duplicate a request.
+
+Ensure leaving a screen does not cause a crash.
+
+Ensure a late response cannot overwrite a newer conversation.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+12 — DIAGNOSTICS AND SAFE LOGGING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Add useful diagnostic capabilities.
+
+Record technical events such as
+
+- Voice session started.
+- Voice session ended.
+- Recognition error category.
+- AI request started.
+- Provider request completed.
+- HTTP status category.
+- Request duration.
+- Network state change.
+- Task cancelled.
+- Permission denied.
+- Recoverable error.
+- Unexpected exception type.
+
+Use correlation IDs for debugging.
+
+Do not log
+
+- API keys.
+- Authorization headers.
+- Passwords.
+- Authentication codes.
+- Full private messages.
+- Full contact lists.
+- Raw microphone recordings.
+- Unnecessary personal information.
+
+Add a diagnostic screen in Turkish.
+
+Show
+
+- App version.
+- Android version.
+- Voice service status.
+- TTS status.
+- Network status.
+- AI provider configuration status.
+- Microphone permission status.
+- Recent sanitized errors.
+- Available recovery actions.
+
+Allow the user to export sanitized diagnostic information deliberately.
+
+Provide a way to clear diagnostic history.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+13 — SEARCH FOR ADDITIONAL BUGS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Do not limit the investigation to the reported errors.
+
+Perform a systematic reliability review.
+
+Inspect for
+
+- Broken buttons.
+- Incorrect navigation.
+- Settings that fail to persist.
+- Missing permission handling.
+- Wrong application targets.
+- Invalid intents.
+- Crashes when apps are not installed.
+- Missing media sessions.
+- Flashlight hardware unavailable.
+- Background service failures.
+- Memory pressure.
+- Long-running tasks.
+- UI freezes.
+- ANRs.
+- Excessive battery usage.
+- Excessive network requests.
+- Incorrect animation state.
+- Duplicate task execution.
+- Failed cancellation.
+- Turkish character handling.
+- Command parsing errors.
+- Inconsistent history.
+- Invalid timestamps.
+- Database migration problems.
+
+Review dependencies for compatibility and known issues.
+
+Use maintained versions compatible with the project.
+
+Do not perform unnecessary major upgrades without testing their impact.
+
+Prioritize actual defects and reproducible failures.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+14 — AUTOMATED REGRESSION TESTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Add tests for the repaired behavior.
+
+Speech tests
+
+- Recognition succeeds.
+- Recognition returns no match.
+- Recognition times out.
+- Microphone permission denied.
+- Recognizer busy.
+- Recognition cancelled.
+- Duplicate start prevented.
+- Old callback ignored.
+- TTS does not trigger a new command.
+- Recovery attempts are bounded.
+
+AI tests
+
+- Valid request succeeds.
+- Missing provider configuration.
+- Invalid credentials.
+- Unsupported model.
+- Malformed response.
+- Network unavailable.
+- Request timeout.
+- Rate limit.
+- Provider server error.
+- Streaming interruption.
+- User cancels request.
+- Retry preserves the message.
+- Duplicate send prevented.
+- Conversation history remains consistent.
+- Local commands work when cloud AI is unavailable.
+
+Messaging tests
+
+- Valid recipient.
+- Invalid recipient.
+- Missing contact permission.
+- Multiple matching contacts.
+- No messaging application.
+- Turkish characters.
+- Long message.
+- Cancelled compose flow.
+
+UI tests
+
+- Loading ends after failure.
+- Error message is visible.
+- Retry action works.
+- Microphone indicator is accurate.
+- Draft text survives a failed request.
+- Six-line animation reflects the actual state.
+- Cancel prevents further execution.
+
+Use fake providers and test doubles.
+
+Do not require a paid API call for ordinary automated tests.
+
+Separate automated tests from physical-device tests.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+15 — REAL REPRODUCTION AND VERIFICATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Attempt to reproduce the reported errors.
+
+Use available tools such as
+
+- Android Studio inspection tools.
+- Gradle tests.
+- Android Lint.
+- ADB.
+- Logcat.
+- Android Emulator.
+- Network inspection tools.
+
+Use only tools available and authorized in the environment.
+
+If a connected Android device is available, test supported scenarios.
+
+If no physical device is available, document the limitation.
+
+Do not claim a real microphone test passed based only on a mock test.
+
+For each fixed issue, provide evidence of verification.
+
+If a reported bug cannot be reproduced
+
+- Explain what was inspected.
+- Explain what was tested.
+- Identify any defensive improvements.
+- State what evidence is still needed.
+
+Do not claim a confirmed root cause without evidence.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+16 — AUTONOMOUS REPAIR WORKFLOW
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Follow this sequence.
+
+1. Inspect the existing code.
+2. Identify the relevant components.
+3. Review available logs.
+4. Reproduce reported failures where possible.
+5. Identify root causes.
+6. Implement targeted fixes.
+7. Add regression tests.
+8. Run tests.
+9. Review unrelated regressions.
+10. Run static analysis.
+11. Build the Android application.
+12. Fix build failures.
+13. Re-run relevant tests.
+14. Verify generated artifacts.
+15. Document remaining limitations.
+
+Use specialized development agents if supported and appropriate.
+
+Possible responsibilities
+
+- Android lifecycle engineer.
+- Speech recognition engineer.
+- AI integration engineer.
+- Network reliability engineer.
+- Messaging engineer.
+- UI state engineer.
+- QA engineer.
+- Build engineer.
+
+Coordinate their changes.
+
+Review all contributions.
+
+If sub-agents are unavailable, perform the work sequentially.
+
+Do not stop after producing a bug report.
+
+Implement the fixes.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+17 — BUILD AND APK DELIVERY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Produce an updated installable APK when the environment supports it.
+
+Use the existing Gradle Wrapper where appropriate.
+
+Run applicable commands such as
+
+./gradlew testDebugUnitTest
+./gradlew lintDebug
+./gradlew assembleDebug
+
+Run instrumentation tests when a suitable device is available.
+
+Inspect actual command results.
+
+Fix compilation failures.
+
+Verify the APK exists.
+
+Name the deliverable
+
+Lycus-Fixed.apk
+
+Preserve the existing application ID and signing compatibility where possible.
+
+Explain any signing-related installation limitation.
+
+Do not delete existing user data to work around installation problems.
+
+Do not claim an APK was generated unless the real file exists.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+18 — FINAL BUG REPORT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Create or update
+
+BUGFIX-REPORT.md
+
+Include
+
+1. Reported problems.
+2. Confirmed root causes.
+3. Files changed.
+4. Implemented fixes.
+5. Additional bugs discovered.
+6. Automated tests added.
+7. Tests actually executed.
+8. Test results.
+9. Remaining device-dependent limitations.
+10. AI provider configuration requirements.
+11. Build status.
+12. APK location.
+
+Update README.md with troubleshooting steps.
+
+Provide clear instructions for
+
+- Setting up Turkish speech recognition.
+- Granting microphone permission.
+- Configuring the AI provider.
+- Diagnosing connection errors.
+- Retrying failed conversations.
+- Using offline local commands.
+- Exporting sanitized diagnostics.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+19 — ACCEPTANCE CRITERIA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The upgrade should meet these requirements where technically supported.
+
+- Turkish speech recognition works with a compatible recognition service.
+- Recognition failures no longer crash the app.
+- The microphone does not remain falsely active.
+- Wake-word handoff is reliable under supported conditions.
+- Normal chat reaches the configured AI provider.
+- AI responses are parsed correctly.
+- Configuration errors are clearly identified.
+- Network errors are classified accurately.
+- Failed messages remain available for retry.
+- Requests do not remain loading forever.
+- Duplicate messages are prevented.
+- Local commands continue working without cloud AI.
+- Messaging compose flows handle missing information.
+- Permission denial is handled gracefully.
+- Animation states reflect real runtime state.
+- Cancellation works.
+- Sensitive information is excluded from logs.
+- The application builds successfully where possible.
+- A real updated APK is delivered when build tools are available.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+20 — FINAL INSTRUCTION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Fix the actual Lycus application.
+
+Do not simply hide errors.
+
+Do not replace real AI functionality with hardcoded responses.
+
+Do not disable voice recognition to make tests pass.
+
+Do not remove working features to avoid debugging.
+
+Do not invent successful test results.
+
+Investigate why the application currently reports
+
+"Yapay zekâ bağlantısında sorun oluştu."
+
+during ordinary conversation.
+
+Investigate why speech recognition sometimes fails.
+
+Fix every confirmed issue within the project scope.
+
+Preserve the modern Lycus interface and six-line animated identity.
+
+Ensure failures are understandable, recoverable, and accurately reported.
+
+If an external service, API key, device capability, or Android permission is genuinely required, explain exactly what is missing.
+
+Complete all independent work that can be performed without that missing dependency.
+
+Start by inspecting the existing source code and available diagnostics.
+
+Then implement, test, repair, rebuild, and verify the updated application.
+
+DELIVER THE WORKING FIXES AND THE UPDATED APK.

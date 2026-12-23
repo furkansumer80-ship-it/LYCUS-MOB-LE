@@ -1,13 +1,29 @@
 package com.example.ai
 
+import com.example.domain.IntentCategory
 import com.example.domain.LycusAction
 import com.example.domain.ParsedCommandPlan
 import com.example.domain.SettingsSection
+import com.example.domain.TextActionMode
 import java.util.Locale
 
 class TurkishCommandParser {
 
     private val trLocale = Locale.forLanguageTag("tr-TR")
+
+    private val conversationStarters = listOf(
+        "merhaba", "selam", "hey", "nasilsin", "naber", "gunaydin nasilsin",
+        "iyi aksamlar", "tesekkur", "sag ol", "sagol", "kimsin", "sen kimsin",
+        "ne yapabilirsin", "bana yardim et", "saka yap", "fikra anlat",
+        "hikaye anlat", "sohbet edelim", "konusalim", "neden", "nasil",
+        "nedir", "anlat", "acikla", "ozetle", "onerir misin", "fikir ver"
+    )
+
+    private val dictationMarkers = listOf(
+        "şu metni yaz:", "su metni yaz:", "şunu yaz:", "sunu yaz:",
+        "şu promptu yaz:", "su promptu yaz:", "şu mesajı yaz:", "su mesaji yaz:",
+        "şöyle yaz:", "soyle yaz:", "yaz:", "yaz :", "şunu sor:", "sunu sor:"
+    )
 
     fun parse(rawInput: String, customAliases: Map<String, String> = emptyMap()): ParsedCommandPlan {
         val cleanedInput = rawInput.trim()
@@ -17,7 +33,8 @@ class TurkishCommandParser {
                 commandText = "",
                 wakeWordDetected = false,
                 actions = listOf(LycusAction.AskClarification("Sizi duyamadım, lütfen komutu tekrar söyleyin.")),
-                confidence = 0f
+                confidence = 0f,
+                intentCategory = IntentCategory.CLARIFICATION
             )
         }
 
@@ -30,7 +47,8 @@ class TurkishCommandParser {
                 commandText = "",
                 wakeWordDetected = true,
                 actions = listOf(LycusAction.AskClarification("Buyurun, sizi dinliyorum. Ne yapmamı istersiniz?")),
-                confidence = 1f
+                confidence = 1f,
+                intentCategory = IntentCategory.CLARIFICATION
             )
         }
 
@@ -43,18 +61,47 @@ class TurkishCommandParser {
             )
         }
 
-        // Check explicit stop/cancel before splitting
+        // Explicit cancel/stop before splitting
         if (isCancelCommand(normBody)) {
             return ParsedCommandPlan(
                 rawText = rawInput,
                 commandText = body,
                 wakeWordDetected = wakeMatch.matched,
                 actions = listOf(LycusAction.CancelOrStop),
-                confidence = 1f
+                confidence = 1f,
+                intentCategory = IntentCategory.DEVICE_COMMAND
             )
         }
 
-        // Multi-step command splitting
+        // Critical Phase 2 feature: separate dictated text from command clauses!
+        // Example: "Lycus, Gemini'yi aç ve şu metni yaz: Bana modern bir uygulama tasarla."
+        extractDictatedAppCommand(body)?.let { (appName, dictatedText) ->
+            return ParsedCommandPlan(
+                rawText = rawInput,
+                commandText = body,
+                wakeWordDetected = wakeMatch.matched,
+                actions = listOf(LycusAction.OpenAppWithText(appName, dictatedText, TextActionMode.PREPARE_TEXT)),
+                confidence = 0.96f,
+                needsCloudAi = false,
+                intentCategory = IntentCategory.APPLICATION_COMMAND,
+                extractedDictation = dictatedText
+            )
+        }
+
+        // Check explicit conversational requests early so normal chat doesn't get misrouted as a device command
+        if (isClearlyConversational(normBody)) {
+            return ParsedCommandPlan(
+                rawText = rawInput,
+                commandText = body,
+                wakeWordDetected = wakeMatch.matched,
+                actions = emptyList(),
+                confidence = 0.9f,
+                needsCloudAi = true,
+                intentCategory = IntentCategory.CONVERSATION
+            )
+        }
+
+        // Multi-step command splitting (preserves content inside quotes/colons)
         val clauses = splitClauses(body)
         val parsedActions = mutableListOf<LycusAction>()
         var unmatchedCount = 0
@@ -75,40 +122,129 @@ class TurkishCommandParser {
                 wakeWordDetected = wakeMatch.matched,
                 actions = parsedActions,
                 confidence = 0.92f,
-                needsCloudAi = false
+                needsCloudAi = false,
+                intentCategory = categorizeActions(parsedActions)
             )
         } else if (parsedActions.isNotEmpty()) {
-            // Partial local match: execute known actions, or ask cloud AI if sentence is complex
             ParsedCommandPlan(
                 rawText = rawInput,
                 commandText = body,
                 wakeWordDetected = wakeMatch.matched,
                 actions = parsedActions,
                 confidence = 0.72f,
-                needsCloudAi = false
+                needsCloudAi = false,
+                intentCategory = categorizeActions(parsedActions)
             )
         } else {
-            // Route open-ended / complex requests to optional Gemini AI Logic
             ParsedCommandPlan(
                 rawText = rawInput,
                 commandText = body,
                 wakeWordDetected = wakeMatch.matched,
                 actions = emptyList(),
                 confidence = 0.25f,
-                needsCloudAi = true
+                needsCloudAi = true,
+                intentCategory = IntentCategory.CONVERSATION
             )
         }
     }
 
+    /**
+     * Extracts command + dictated payload without parsing the dictated payload as device commands.
+     * Supports:
+     * - "Gemini'yi aç ve şu metni yaz: Bana modern bir uygulama tasarla."
+     * - "Gemini'de şunu yaz: Merhaba"
+     * - "Notlar için şunu yaz: Yarın toplantı var" (keeps Notes separate)
+     * - Quoted payloads: "Gemini'yi aç ve \"Merhaba\" yaz"
+     */
+    private fun extractDictatedAppCommand(body: String): Pair<String, String>? {
+        val lower = body.lowercase(trLocale)
+
+        // 1. Check explicit colon markers
+        for (marker in dictationMarkers) {
+            val idx = lower.indexOf(marker)
+            if (idx >= 0) {
+                val prefix = body.substring(0, idx).trim()
+                val dictated = body.substring(idx + marker.length).trim().trim('"', '“', '”')
+                val prefixNorm = WakeWordMatcher.normalize(prefix)
+
+                // Don't hijack SMS/email/note commands here
+                if (prefixNorm.contains("mesaj") || prefixNorm.contains("sms") ||
+                    prefixNorm.contains("mail") || prefixNorm.contains("eposta") || prefixNorm.contains("e posta")
+                ) {
+                    return null
+                }
+
+                val appTarget = extractAppNameFromPrefix(prefixNorm)
+                if (appTarget != null && dictated.isNotBlank()) {
+                    return appTarget to dictated
+                }
+            }
+        }
+
+        // 2. Quoted text pattern: "Gemini'yi aç ve 'Bana bir plan yaz' yaz"
+        val quotedRegex = Regex("[\"“']([^\"”']{2,})[\"”']")
+        val qMatch = quotedRegex.find(body)
+        if (qMatch != null) {
+            val outside = WakeWordMatcher.normalize(body.removeRange(qMatch.range))
+            if (!outside.contains("mesaj") && !outside.contains("sms") &&
+                (outside.contains("yaz") || outside.contains("gonder") || outside.contains("hazirla"))
+            ) {
+                val appTarget = extractAppNameFromPrefix(outside)
+                val dictated = qMatch.groupValues[1].trim()
+                if (appTarget != null && dictated.isNotBlank()) {
+                    return appTarget to dictated
+                }
+            }
+        }
+
+        return null
+    }
+
+    private fun extractAppNameFromPrefix(prefixNorm: String): String? {
+        val knownApps = listOf("gemini", "whatsapp", "telegram", "chrome", "chatgpt", "claude")
+        return knownApps.firstOrNull { prefixNorm.contains(it) }
+    }
+
+    private fun isClearlyConversational(norm: String): Boolean {
+        if (norm.contains("?")) {
+            // Questions like "saat kaç?", "hava nasıl?", "pil yüzde kaç?" are handled locally
+            val localKeywords = listOf("saat kac", "tarih", "hangi gun", "sarj", "pil", "hava nasil", "hava durumu", "kac eder")
+            if (localKeywords.none { norm.contains(it) }) {
+                return true
+            }
+        }
+        return conversationStarters.any { norm == it || norm.startsWith("$it ") } &&
+            !norm.contains("ac") && !norm.contains("kapat") && !norm.contains("durdur") &&
+            !norm.contains("alarm") && !norm.contains("fener") && !norm.contains("ses") &&
+            !norm.contains("mesaj") && !norm.contains("sms") && !norm.contains("cal")
+    }
+
+    private fun categorizeActions(actions: List<LycusAction>): IntentCategory {
+        val first = actions.firstOrNull() ?: return IntentCategory.UNKNOWN
+        return when (first) {
+            is LycusAction.MediaPause, is LycusAction.MediaResume, is LycusAction.MediaStop,
+            is LycusAction.MediaNext, is LycusAction.MediaPrevious, is LycusAction.MediaSearch -> IntentCategory.MEDIA_COMMAND
+            is LycusAction.OpenApp, is LycusAction.OpenAppWithText, is LycusAction.YouTubeSearch,
+            is LycusAction.WebSearch, is LycusAction.OpenMaps -> IntentCategory.APPLICATION_COMMAND
+            is LycusAction.PrepareSms, is LycusAction.OpenDialer, is LycusAction.PrepareEmail -> IntentCategory.MESSAGING_COMMAND
+            is LycusAction.RunRoutine -> IntentCategory.ROUTINE_COMMAND
+            is LycusAction.AskClarification -> IntentCategory.CLARIFICATION
+            is LycusAction.GeneralAnswer -> IntentCategory.CONVERSATION
+            else -> IntentCategory.DEVICE_COMMAND
+        }
+    }
+
     private fun splitClauses(text: String): List<String> {
-        // Don't split shopping list / notes / SMS bodies that legitimately contain "ve"
         val norm = WakeWordMatcher.normalize(text)
         if (
             norm.startsWith("not al") || norm.startsWith("note ") ||
             norm.startsWith("alisveris") || norm.startsWith("hatirlat") ||
             norm.startsWith("mesaj") || norm.startsWith("sms") ||
-            norm.contains("ekle") && norm.contains("liste") ||
-            norm.contains("ara ") && norm.contains("google")
+            norm.contains("mesaj yaz") || norm.contains("mesaj hazirla") || norm.contains("mesaj gonder") ||
+            norm.contains("eposta") || norm.contains("e posta") || norm.contains("mail") ||
+            (norm.contains("ekle") && norm.contains("liste")) ||
+            (norm.contains("ara") && (norm.contains("google") || norm.contains("youtube"))) ||
+            text.contains(":")
         ) {
             return listOf(text)
         }
@@ -142,11 +278,13 @@ class TurkishCommandParser {
         if (norm.contains("iyi geceler") || norm.contains("gece rutini") || norm.contains("good night") || norm.contains("night routine")) {
             return LycusAction.RunRoutine("night")
         }
-        if (norm.contains("ders calisma modu") || norm.contains("calisma modu") || norm.contains("pomodoro") || norm.contains("study mode")) {
+        if ((norm.contains("ders calisma modu") || norm.contains("calisma modu") || norm.contains("pomodoro") || norm.contains("study mode")) &&
+            !norm.contains("zamanlayici") && !norm.contains("sayac") && !norm.contains("timer")
+        ) {
             return LycusAction.RunRoutine("study")
         }
 
-        // 3. Unsupported restricted OS controls — honest explanation!
+        // 3. Unsupported restricted OS controls — honest explanation
         if (norm.contains("ekran goruntusu") || norm.contains("screenshot")) {
             return LycusAction.UnsupportedExplanation(
                 feature = "Ekran Görüntüsü",
@@ -157,7 +295,7 @@ class TurkishCommandParser {
         if (norm.contains("ekrani kilitle") || norm.contains("telefonu kilitle") || norm.contains("lock screen")) {
             return LycusAction.UnsupportedExplanation(
                 feature = "Ekranı Kilitleme",
-                explanation = "Ekranı uzaktan kilitleme Android'de Cihaz Yöneticisi veya Erişilebilirlik servisi gerektirir. Güvenlik ve gizlilik ilkeleri gereği bu izin varsayılan olarak kapalıdır.",
+                explanation = "Ekranı uzaktan kilitleme Android'de Cihaz Yöneticisi veya Erişilebilirlik servisi gerektirir. Güvenlik ve gizlilik ilkeleri gereği bu izin kapalıdır.",
                 alternativeAction = "Telefonun güç düğmesine basarak ekranı güvenli şekilde kilitleyebilirsiniz."
             )
         }
@@ -177,12 +315,10 @@ class TurkishCommandParser {
         }
 
         // 4. Flashlight
-        if (norm.contains("fener") || norm.contains("el feneri") || norm.contains("isik") || norm.contains("flashlight") || norm.contains("torch")) {
+        if (norm.contains("fener") || norm.contains("el feneri") || norm.contains("flashlight") || norm.contains("torch")) {
             return when {
                 norm.contains("kapat") || norm.contains("sondur") || norm.contains("off") || norm.contains("kapa") ->
                     LycusAction.FlashlightSet(false)
-                norm.contains("ac") || norm.contains("yak") || norm.contains("on") || norm.contains("baslat") ->
-                    LycusAction.FlashlightSet(true)
                 else -> LycusAction.FlashlightSet(true)
             }
         }
@@ -205,7 +341,7 @@ class TurkishCommandParser {
             return LycusAction.QueryWeather
         }
 
-        // 6. Media & Music Controls (High Priority!)
+        // 6. Media & Music Controls
         if (norm.contains("sonraki sarki") || norm.contains("siradaki sarki") || norm.contains("diger sarki") ||
             norm.contains("sarkiyi gec") || norm.contains("next song") || norm.contains("next track") ||
             norm == "sonraki" || norm == "gec" || norm == "next"
@@ -224,20 +360,31 @@ class TurkishCommandParser {
             return LycusAction.MediaPause
         }
         if (norm.contains("muzige devam") || norm.contains("devam ettir") || norm.contains("muzigi baslat") ||
-            norm.contains("sarkiyi cal") && !hasSongQuery(norm) || norm.contains("muzigi ac") ||
+            (norm.contains("sarkiyi cal") && !hasSongQuery(norm)) || norm.contains("muzigi ac") ||
             norm.contains("resume music") || norm.contains("play music") || norm == "devam et" || norm == "oynat"
         ) {
             return LycusAction.MediaResume
         }
-        if (norm.contains("spotify") && (norm.contains("ac") || norm == "spotify")) {
-            val songQuery = extractMusicQuery(raw)
-            return if (songQuery != null) LycusAction.MediaSearch(songQuery, "spotify")
-            else LycusAction.OpenApp("spotify")
+
+        // YouTube search (before generic app open!)
+        if (norm.contains("youtube") && (norm.contains("ara") || norm.contains("search") || norm.contains("izle"))) {
+            val query = raw
+                .replace(Regex("youtube'?da|youtube'?ta|youtube|ara|search|izle|aç|ac", RegexOption.IGNORE_CASE), "")
+                .trim(' ', ',', ':', '.')
+            return if (query.isNotBlank()) LycusAction.YouTubeSearch(query)
+            else LycusAction.OpenApp("youtube")
         }
         if (norm.contains("youtube music") && norm.contains("ac")) {
             return LycusAction.OpenApp("youtube music")
         }
-        if (norm.contains("cal") || norm.contains("play ")) {
+        if (norm.contains("spotify") && (norm.contains("ac") || norm.contains("ara") || norm == "spotify")) {
+            val songQuery = extractMusicQuery(raw)
+            return if (songQuery != null) LycusAction.MediaSearch(songQuery, "spotify")
+            else LycusAction.OpenApp("spotify")
+        }
+        if (Regex("\\b(?:cal|calabilir\\s+misin|oynat|play)\\b").containsMatchIn(norm) &&
+            !norm.contains("zamanlayici") && !norm.contains("alarm") && !norm.contains("ders calisma")
+        ) {
             val songQuery = extractMusicQuery(raw)
             if (songQuery != null && songQuery.length > 1) {
                 return LycusAction.MediaSearch(songQuery)
@@ -259,7 +406,7 @@ class TurkishCommandParser {
         if (norm.contains("sessize al") || norm.contains("sesi tamamen kapat") || norm == "mute") {
             return LycusAction.VolumeMute(true)
         }
-        if (norm.contains("sessizden cikar") || norm.contains("sesi ac") && norm.contains("kapat")) {
+        if (norm.contains("sessizden cikar") || (norm.contains("sesi ac") && norm.contains("kapat"))) {
             return LycusAction.VolumeMute(false)
         }
         if (norm.contains("ses") || norm.contains("sessiz") || norm.contains("volume")) {
@@ -308,7 +455,8 @@ class TurkishCommandParser {
 
         // 10. Alarm
         if (norm.contains("alarm")) {
-            val (hour, minute) = extractTime(norm) ?: return LycusAction.AskClarification("Alarmı saat kaça kurmamı istersiniz?")
+            val (hour, minute) = extractTime(raw.lowercase(trLocale), norm)
+                ?: return LycusAction.AskClarification("Alarmı saat kaça kurmamı istersiniz?")
             val label = if (norm.contains("sabah")) "Sabah Alarmı" else "Lycus Alarm"
             return LycusAction.SetAlarm(hour, minute, label)
         }
@@ -356,19 +504,30 @@ class TurkishCommandParser {
             return LycusAction.CreateCalendarEvent(title.ifBlank { "Yeni Etkinlik" })
         }
 
-        // 13. SMS Draft & Dialer (Sensitive -> requires confirmation!)
+        // 13. Email draft (Gmail / mailto:)
+        if (norm.contains("eposta") || norm.contains("e posta") || norm.contains("gmail") || norm.contains("mail")) {
+            if (norm.endsWith("ac") && !norm.contains("yaz") && !norm.contains("hazirla") && !norm.contains("gonder")) {
+                return LycusAction.OpenApp("gmail")
+            }
+            val emailRegex = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+            val recipient = emailRegex.find(raw)?.value
+            val colonIdx = raw.indexOf(':')
+            val body = if (colonIdx >= 0) raw.substring(colonIdx + 1).trim().takeIf { it.isNotBlank() } else null
+            return LycusAction.PrepareEmail(recipient = recipient, subject = "Lycus ile hazırlandı", body = body)
+        }
+
+        // 14. SMS Draft & Dialer (Sensitive -> requires confirmation; never invents 'Merhaba'!)
         if (norm.contains("mesaj") || norm.contains("sms")) {
-            val msg = raw.replace(Regex("mesaj\\s+hazırla|mesaj\\s+yaz|mesaj\\s+gönder|mesaj\\s+gonder|sms\\s+at|sms\\s+gönder|sms", RegexOption.IGNORE_CASE), "").trim(' ', ',', ':')
-            return LycusAction.PrepareSms(null, msg.ifBlank { "Merhaba" })
+            return parseSmsRequest(raw)
         }
         if (norm.contains(" ara") || norm.startsWith("ara ") || norm.contains("call ")) {
             val target = raw.replace(Regex("(?:numarasını|numarasini|kişisini|kisisini)?\\s*\\bara\\b|call", RegexOption.IGNORE_CASE), "").trim()
-            if (target.isNotBlank() && !norm.contains("google") && !norm.contains("internet") && !norm.contains("harita")) {
+            if (target.isNotBlank() && !norm.contains("google") && !norm.contains("internet") && !norm.contains("harita") && !norm.contains("youtube")) {
                 return LycusAction.OpenDialer(target)
             }
         }
 
-        // 14. Maps & Navigation
+        // 15. Maps & Navigation
         if (norm.contains("harita") || norm.contains("yol tarifi") || norm.contains("navigasyon") || norm.contains("maps")) {
             val query = raw.replace(Regex("haritada|haritalarda|yol tarifi|navigasyon|başlat|baslat|ara|aç|ac|open maps|navigate to", RegexOption.IGNORE_CASE), "").trim()
             val isNav = norm.contains("yol tarifi") || norm.contains("navigasyon") || norm.contains("navigate")
@@ -376,14 +535,14 @@ class TurkishCommandParser {
             else LycusAction.OpenApp("haritalar")
         }
 
-        // 15. Web search
+        // 16. Web search
         if (norm.contains("google") || norm.contains("internette ara") || norm.contains("webde ara") || norm.startsWith("search ")) {
             val query = raw.replace(Regex("google'?da|internette|webde|ara|search for|search", RegexOption.IGNORE_CASE), "").trim()
             return if (query.isNotBlank()) LycusAction.WebSearch(query)
             else LycusAction.OpenApp("chrome")
         }
 
-        // 16. Unit Conversion
+        // 17. Unit Conversion
         val unitMatch = Regex("(\\d+(?:[.,]\\d+)?)\\s*([a-zA-ZçğıöşüÇĞİÖŞÜ]+)\\s+(?:kaç|kac|to|in)\\s+([a-zA-ZçğıöşüÇĞİÖŞÜ]+)").find(raw.lowercase(trLocale))
         if (unitMatch != null) {
             val v = unitMatch.groupValues[1].replace(",", ".").toDoubleOrNull()
@@ -394,7 +553,7 @@ class TurkishCommandParser {
             }
         }
 
-        // 17. Math calculation
+        // 18. Math calculation
         if (norm.contains("kac eder") || norm.contains("hesapla") ||
             Regex("\\d+\\s*(?:[+\\-*/×÷]|arti|eksi|carpi|kere|bolu)\\s*\\d+").containsMatchIn(norm)
         ) {
@@ -404,7 +563,7 @@ class TurkishCommandParser {
             }
         }
 
-        // 18. Open application
+        // 19. Open application
         if (norm.endsWith(" ac") || norm.endsWith(" baslat") || norm.startsWith("open ") || norm.startsWith("launch ")) {
             val cleanedTarget = raw
                 .trim().trimEnd('.', '!', '?', ',', ';')
@@ -421,9 +580,58 @@ class TurkishCommandParser {
         return null
     }
 
+    /**
+     * Accurately separates recipient and message body for Turkish SMS requests.
+     * Examples:
+     * - "Ahmet'e mesaj yaz: Yoldayım, 10 dk sonra oradayım." -> recipient="Ahmet", message="Yoldayım, 10 dk sonra oradayım."
+     * - "05551234567 numarasına mesaj hazırla: Selam" -> recipient="05551234567", message="Selam"
+     * - "mesaj gönder" (missing recipient & body) -> AskClarification!
+     */
+    private fun parseSmsRequest(raw: String): LycusAction {
+        val colonIdx = raw.indexOf(':')
+        val headerPart = if (colonIdx >= 0) raw.substring(0, colonIdx).trim() else raw.trim()
+        val bodyPart = if (colonIdx >= 0) raw.substring(colonIdx + 1).trim().takeIf { it.isNotBlank() } else null
+
+        val normHeader = WakeWordMatcher.normalize(headerPart)
+        if ((normHeader == "mesajlari ac" || normHeader == "mesaj ac" || normHeader == "mesajlar") && bodyPart == null) {
+            return LycusAction.OpenApp("mesajlar")
+        }
+
+        // Extract recipient from header
+        val phoneMatch = Regex("(\\+?\\d[\\d\\s-]{5,}\\d)").find(headerPart)
+        val recipientFromName = Regex(
+            "^([A-Za-zÇĞİÖŞÜçğıöşü]+(?:\\s+[A-Za-zÇĞİÖŞÜçğıöşü]+)?)['’]?(?:e|a|ye|ya)\\s+(?:sms|mesaj)",
+            RegexOption.IGNORE_CASE
+        ).find(headerPart)?.groupValues?.get(1)?.trim()
+
+        val recipient = phoneMatch?.value?.replace(" ", "") ?: recipientFromName
+
+        val inlineMessage = if (bodyPart != null) {
+            bodyPart
+        } else {
+            val cleaned = headerPart
+                .replace(Regex("(\\+?\\d[\\d\\s-]{5,}\\d)\\s*(?:numarasına|numarasina)?", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("^[A-Za-zÇĞİÖŞÜçğıöşü]+(?:\\s+[A-Za-zÇĞİÖŞÜçğıöşü]+)?['’]?(?:e|a|ye|ya)\\s+", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("mesaj\\s+hazırla|mesaj\\s+hazirla|mesaj\\s+yaz|mesaj\\s+gönder|mesaj\\s+gonder|sms\\s+at|sms\\s+gönder|sms\\s+hazırla|sms|mesaj", RegexOption.IGNORE_CASE), "")
+                .trim(' ', ',', ':', '-', '.')
+            cleaned.takeIf { it.isNotBlank() }
+        }
+
+        if (recipient == null && inlineMessage == null) {
+            return LycusAction.AskClarification("Kime ve ne mesajı hazırlamamı istersiniz? Örnek: \"Ahmet'e mesaj yaz: Yoldayım.\"")
+        }
+        if (inlineMessage == null) {
+            return LycusAction.AskClarification("$recipient kişisine ne yazmamı istersiniz? Örnek: \"$recipient'e mesaj yaz: Merhaba.\"")
+        }
+
+        return LycusAction.PrepareSms(recipient = recipient, message = inlineMessage)
+    }
+
     private fun stripTurkishAccusative(raw: String): String {
         val lower = raw.lowercase(trLocale).trim()
         val aliases = listOf(
+            "gemini'yi" to "gemini", "geminiyi" to "gemini",
+            "gmail'i" to "gmail", "gmaili" to "gmail",
             "youtube'u" to "youtube", "youtubeu" to "youtube",
             "spotify'ı" to "spotify", "spotifyi" to "spotify", "spotifyı" to "spotify",
             "kamerayı" to "kamera", "kamerayi" to "kamera",
@@ -446,8 +654,8 @@ class TurkishCommandParser {
         return raw.replace(Regex("['’].+$"), "").trim().lowercase(trLocale)
     }
 
-    private fun extractTime(norm: String): Pair<Int, Int>? {
-        val colonMatch = Regex("(\\d{1,2})[:.](\\d{2})").find(norm)
+    private fun extractTime(rawLower: String, norm: String): Pair<Int, Int>? {
+        val colonMatch = Regex("(\\d{1,2})[:.](\\d{2})").find(rawLower)
         if (colonMatch != null) {
             val h = colonMatch.groupValues[1].toIntOrNull()?.coerceIn(0, 23) ?: return null
             val m = colonMatch.groupValues[2].toIntOrNull()?.coerceIn(0, 59) ?: 0
@@ -481,7 +689,7 @@ class TurkishCommandParser {
 
     private fun extractMusicQuery(raw: String): String? {
         val cleaned = raw
-            .replace(Regex("spotify'?da|spotify'?ı|spotify'?i|spotify|youtube music'?te|youtube music|youtube'?da|şarkısını|sarkisini|şarkıyı|sarkiyi|çal|cal|oynat|play|aç|ac", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("spotify'?da|spotify'?ı|spotify'?i|spotify|youtube music'?te|youtube music|youtube'?da|şarkısını|sarkisini|şarkıyı|sarkiyi|çal|cal|oynat|play|aç|ac|ara", RegexOption.IGNORE_CASE), "")
             .trim(' ', ',', ':')
         return cleaned.takeIf { it.length >= 2 }
     }

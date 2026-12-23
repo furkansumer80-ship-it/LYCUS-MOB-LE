@@ -1,22 +1,27 @@
 package com.example.ai
 
+import com.example.domain.WakeWordState
 import java.util.Locale
 
 object WakeWordMatcher {
     private val trLocale = Locale.forLanguageTag("tr-TR")
 
-    private val wakePrefixes = listOf(
+    // Priority order: explicit wake phrase "Lycus, uyan" first, then "Hey Lycus", then standalone "Lycus"
+    private val wakePhrases = listOf(
+        "lycus uyan", "lykus uyan", "likus uyan", "likis uyan", "laykus uyan", "laykis uyan",
+        "laikus uyan", "lucas uyan", "lukas uyan", "lycus uyan artik", "hey lycus uyan",
         "hey lycus", "hey lykus", "hey likus", "hey likıs", "hey laykus", "hey laykıs",
         "hey laykis", "hey laikus", "hey laıkus", "hey lucas", "hey lukas", "hey lycıs",
-        "ey lycus", "ey lykus", "ey laykıs", "ey likus", "ey lucas",
+        "ey lycus", "ey lykus", "ey laykıs", "ey laykus", "ey likus", "ey lucas",
         "selam lycus", "selam laykıs", "selam likus", "merhaba lycus", "merhaba laykıs",
         "lycus", "lykus", "likus", "likıs", "laykus", "laykıs", "laykis", "laikus",
-        "laıkus", "lycıs", "layk", "lucas", "lukas", "lıcus"
+        "laıkus", "lycıs", "lucas", "lukas", "lıcus"
     ).sortedByDescending { it.length }
 
     data class MatchResult(
         val matched: Boolean,
-        val remainingCommand: String
+        val remainingCommand: String,
+        val matchedPhrase: String = ""
     )
 
     fun normalize(text: String): String {
@@ -33,24 +38,36 @@ object WakeWordMatcher {
             .trim()
     }
 
-    fun matchAndStrip(rawText: String, requireHeyPrefix: Boolean = false): MatchResult {
+    fun matchAndStrip(
+        rawText: String,
+        requireHeyPrefix: Boolean = false,
+        preferredPhrase: String? = null
+    ): MatchResult {
         val trimmed = rawText.trim()
         if (trimmed.isEmpty()) return MatchResult(false, "")
 
         val normalized = normalize(trimmed)
-        val candidates = if (requireHeyPrefix) {
-            wakePrefixes.filter { it.startsWith("hey ") || it.startsWith("ey ") || it.startsWith("selam ") || it.startsWith("merhaba ") }
-        } else {
-            wakePrefixes
+        val candidates = when {
+            !preferredPhrase.isNullOrBlank() && normalize(preferredPhrase).contains("uyan") -> {
+                wakePhrases.filter { it.contains("uyan") } +
+                    wakePhrases.filter { it.startsWith("hey ") } +
+                    wakePhrases.filterNot { it.contains("uyan") || it.startsWith("hey ") }
+            }
+            requireHeyPrefix -> {
+                wakePhrases.filter {
+                    it.contains("uyan") || it.startsWith("hey ") || it.startsWith("ey ") ||
+                        it.startsWith("selam ") || it.startsWith("merhaba ")
+                }
+            }
+            else -> wakePhrases
         }
 
         for (prefix in candidates) {
             val normPrefix = normalize(prefix)
             if (normalized == normPrefix) {
-                return MatchResult(true, "")
+                return MatchResult(true, "", prefix)
             }
             if (normalized.startsWith("$normPrefix ")) {
-                // Match case-insensitively allowing Turkish ı/i/ş/ğ/ü/ö/ç approximations at the start
                 val leadingTrim = trimmed.replace(Regex("^[^\\p{L}\\p{N}]+"), "")
                 val wordCount = normPrefix.split(" ").size
                 var idx = 0
@@ -62,7 +79,7 @@ object WakeWordMatcher {
                     matchedWords++
                 }
                 val remainder = leadingTrim.substring(idx).trimStart(' ', ',', ';', ':', '.', '!', '?').trim()
-                return MatchResult(true, remainder)
+                return MatchResult(true, remainder, prefix)
             }
         }
 
@@ -71,5 +88,77 @@ object WakeWordMatcher {
 
     fun isLikelyWakeWord(rawText: String, requireHeyPrefix: Boolean = false): Boolean {
         return matchAndStrip(rawText, requireHeyPrefix).matched
+    }
+}
+
+/**
+ * Pure Kotlin state machine for wake-word detection with cooldown & duplicate-trigger protection.
+ * Separated from Android SpeechRecognizer so it is directly unit-testable.
+ */
+class WakeWordStateMachine(
+    private val cooldownMs: Long = 2_200L,
+    private val clockMs: () -> Long = { System.currentTimeMillis() }
+) {
+    var state: WakeWordState = WakeWordState.DISABLED
+        private set
+
+    private var lastTriggerMs: Long = 0L
+
+    fun arm(enabled: Boolean) {
+        state = if (enabled) WakeWordState.ARMED else WakeWordState.DISABLED
+    }
+
+    fun onListeningStarted() {
+        if (state == WakeWordState.ARMED || state == WakeWordState.COOLDOWN) {
+            state = WakeWordState.LISTENING
+        }
+    }
+
+    fun tryAcceptWakePhrase(rawText: String, preferredPhrase: String): WakeWordMatcher.MatchResult {
+        if (state == WakeWordState.DISABLED || state == WakeWordState.SPEAKING || state == WakeWordState.PROCESSING) {
+            return WakeWordMatcher.MatchResult(false, rawText)
+        }
+        val now = clockMs()
+        if (lastTriggerMs > 0L && (now - lastTriggerMs) < cooldownMs) {
+            state = WakeWordState.COOLDOWN
+            return WakeWordMatcher.MatchResult(false, rawText)
+        }
+        val match = WakeWordMatcher.matchAndStrip(
+            rawText = rawText,
+            requireHeyPrefix = preferredPhrase.startsWith("Hey", ignoreCase = true),
+            preferredPhrase = preferredPhrase
+        )
+        if (match.matched) {
+            lastTriggerMs = now
+            state = WakeWordState.WAKE_DETECTED
+        }
+        return match
+    }
+
+    fun onProcessingStarted() {
+        state = WakeWordState.PROCESSING
+    }
+
+    fun onSpeakingStarted() {
+        state = WakeWordState.SPEAKING
+    }
+
+    fun onSpeakingFinished(rearm: Boolean) {
+        lastTriggerMs = clockMs()
+        state = if (rearm) WakeWordState.COOLDOWN else WakeWordState.DISABLED
+    }
+
+    fun onError() {
+        state = WakeWordState.ERROR
+    }
+
+    fun isCooldownActive(): Boolean {
+        val now = clockMs()
+        return lastTriggerMs > 0L && (now - lastTriggerMs) < cooldownMs
+    }
+
+    fun reset(enabled: Boolean) {
+        lastTriggerMs = 0L
+        state = if (enabled) WakeWordState.ARMED else WakeWordState.DISABLED
     }
 }

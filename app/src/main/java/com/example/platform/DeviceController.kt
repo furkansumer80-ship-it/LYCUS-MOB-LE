@@ -266,6 +266,11 @@ class DeviceController(private val context: Context) {
         }
 
         val knownPackages = mapOf(
+            "gemini" to "com.google.android.apps.bard",
+            "google gemini" to "com.google.android.apps.bard",
+            "gmail" to "com.google.android.gm",
+            "e-posta" to "com.google.android.gm",
+            "mail" to "com.google.android.gm",
             "youtube" to "com.google.android.youtube",
             "youtube music" to "com.google.android.apps.youtube.music",
             "spotify" to "com.spotify.music",
@@ -328,49 +333,133 @@ class DeviceController(private val context: Context) {
         }
     }
 
-    fun openSmsDraft(recipient: String?, message: String): Pair<Boolean, String> {
-        val target = recipient.orEmpty()
-        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(target)}")).apply {
-            putExtra("sms_body", message)
+    fun openSmsDraft(recipient: String?, message: String?): Pair<Boolean, String> {
+        val cleanRecipient = recipient?.trim().orEmpty()
+        val cleanMessage = message?.trim().orEmpty()
+
+        // Validate recipient if provided as a phone number
+        val phoneTarget = when {
+            cleanRecipient.isEmpty() -> ""
+            isPhoneLike(cleanRecipient) -> {
+                val normalized = cleanRecipient.filter { it.isDigit() || it == '+' }
+                if (normalized.count { it.isDigit() } < 3) {
+                    return false to "Geçerli bir telefon numarası bulunamadı: '$cleanRecipient'."
+                }
+                normalized
+            }
+            else -> {
+                // Contact name lookup happens upstream via lookupContactMatches; fallback if called directly
+                when (val lookup = lookupContactMatches(cleanRecipient)) {
+                    is com.example.domain.ContactLookupResult.SingleMatch -> lookup.match.phoneNumber
+                    is com.example.domain.ContactLookupResult.MultipleMatches ->
+                        return false to "'$cleanRecipient' için birden fazla kişi bulundu. Lütfen hangi kişiyi kastettiğinizi seçin."
+                    com.example.domain.ContactLookupResult.PermissionMissing ->
+                        return false to "Kişi adını numaraya çevirmek için Rehber (READ_CONTACTS) izni gerekiyor."
+                    com.example.domain.ContactLookupResult.NotFound ->
+                        return false to "Rehberde '$cleanRecipient' adlı bir kişi bulunamadı."
+                }
+            }
+        }
+
+        // Do NOT over-encode '+' in smsto: URIs so Android Messages parses international numbers cleanly.
+        val smstoUri = if (phoneTarget.isNotBlank()) {
+            Uri.parse("smsto:${phoneTarget.replace(" ", "")}")
+        } else {
+            Uri.parse("smsto:")
+        }
+        val intent = Intent(Intent.ACTION_SENDTO, smstoUri).apply {
+            if (cleanMessage.isNotBlank()) {
+                putExtra("sms_body", cleanMessage)
+            }
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        return if (safeStart(intent)) {
-            true to "Mesaj taslağı SMS uygulamasında hazırlandı. Göndermeden önce kontrol edin."
+
+        val resolved = context.packageManager.resolveActivity(intent, 0)
+        return if (resolved != null && safeStart(intent)) {
+            val targetLabel = if (cleanRecipient.isNotBlank()) "$cleanRecipient için " else ""
+            true to "${targetLabel}SMS taslağı mesaj uygulamasında açıldı. Gönderimi onaylamadan mesaj iletilmez."
         } else {
-            false to "Mesaj uygulaması bulunamadı."
+            // Fallback to generic text/plain share only if message body exists
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                if (cleanMessage.isNotBlank()) putExtra(Intent.EXTRA_TEXT, cleanMessage)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (cleanMessage.isNotBlank() && safeStart(Intent.createChooser(shareIntent, "Mesaj uygulamasını seç"))) {
+                true to "Varsayılan SMS uygulaması bulunamadı; mesaj paylaşım menüsü açıldı."
+            } else {
+                false to "Cihazda SMS gönderebilecek varsayılan mesaj uygulaması bulunamadı."
+            }
         }
     }
 
     fun openDialer(target: String): Pair<Boolean, String> {
-        val number = lookupContactPhone(target) ?: target.filter { it.isDigit() || it == '+' }
-        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(number)}"))
+        val clean = target.trim()
+        val number = if (isPhoneLike(clean)) {
+            clean.filter { it.isDigit() || it == '+' }
+        } else {
+            when (val lookup = lookupContactMatches(clean)) {
+                is com.example.domain.ContactLookupResult.SingleMatch -> lookup.match.phoneNumber
+                is com.example.domain.ContactLookupResult.MultipleMatches ->
+                    return false to "'$clean' için birden fazla kişi bulundu. Lütfen listeden seçin."
+                com.example.domain.ContactLookupResult.PermissionMissing ->
+                    return false to "Rehberdeki kişiyi aramak için Rehber izni gerekiyor."
+                com.example.domain.ContactLookupResult.NotFound ->
+                    return false to "Rehberde '$clean' bulunamadı."
+            }
+        }
+        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
         return if (safeStart(intent)) {
-            val label = if (number.isNotBlank()) target else "arama ekranı"
-            true to "$label için arama ekranı açıldı."
+            val label = if (number.isNotBlank()) clean else "arama ekranı"
+            true to "$label için arama ekranı açıldı. Arama sizin onayınızla başlar."
         } else {
             false to "Telefon uygulaması bulunamadı."
         }
     }
 
-    private fun lookupContactPhone(name: String): String? {
+    fun lookupContactMatches(name: String): com.example.domain.ContactLookupResult {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            return null
+            return com.example.domain.ContactLookupResult.PermissionMissing
         }
+        val cleanQuery = name.trim()
+        if (cleanQuery.isBlank()) return com.example.domain.ContactLookupResult.NotFound
         return try {
             val uri = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
             val selection = "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?"
+            val results = mutableListOf<com.example.domain.ContactMatch>()
+            val seenNumbers = mutableSetOf<String>()
             context.contentResolver.query(
                 uri,
-                arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                ),
                 selection,
-                arrayOf("%$name%"),
-                null
+                arrayOf("%$cleanQuery%"),
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
             )?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0) else null
+                while (cursor.moveToNext() && results.size < 6) {
+                    val display = cursor.getString(0).orEmpty().trim()
+                    val num = cursor.getString(1).orEmpty().trim()
+                    val normalizedNum = num.filter { it.isDigit() || it == '+' }
+                    if (normalizedNum.isNotBlank() && seenNumbers.add(normalizedNum)) {
+                        results.add(com.example.domain.ContactMatch(display, normalizedNum))
+                    }
+                }
+            }
+            when {
+                results.isEmpty() -> com.example.domain.ContactLookupResult.NotFound
+                results.size == 1 -> com.example.domain.ContactLookupResult.SingleMatch(results.first())
+                else -> com.example.domain.ContactLookupResult.MultipleMatches(results)
             }
         } catch (_: Exception) {
-            null
+            com.example.domain.ContactLookupResult.NotFound
         }
+    }
+
+    fun isPhoneLike(value: String): Boolean {
+        val stripped = value.replace(" ", "").replace("-", "").replace("(", "").replace(")", "")
+        return stripped.isNotEmpty() && stripped.all { it.isDigit() || it == '+' } && stripped.count { it.isDigit() } >= 3
     }
 
     private fun launchPackage(packageName: String): Boolean {

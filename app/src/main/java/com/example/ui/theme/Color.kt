@@ -2,19 +2,20 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Deep Cosmic Obsidian Palette
-val VoidBlack = Color(0xFF050714)
-val DeepObsidian = Color(0xFF090C1E)
-val SurfaceLayer = Color(0xFF10142A)
-val SurfaceElevated = Color(0xFF161C38)
-val SurfaceHighest = Color(0xFF1E2649)
-val SubtleBorder = Color(0xFF28315A)
+// Dark Technical Instrument Palette (Graphite / Near-Black / Deep Navy)
+val VoidBlack = Color(0xFF04060D)
+val DeepObsidian = Color(0xFF080C16)
+val SurfaceLayer = Color(0xFF0E1322)
+val SurfaceElevated = Color(0xFF141B30)
+val SurfaceHighest = Color(0xFF1C2540)
+val SubtleBorder = Color(0xFF243052)
 
-// Electric Violet & Cyan Blue Accents
+// Precision Electric Cyan & Restrained Blue-Violet Accents
 val ElectricBlue = Color(0xFF38BDF8)
 val ElectricBlueDeep = Color(0xFF0284C7)
-val CyberViolet = Color(0xFF8B5CF6)
-val RoyalPurple = Color(0xFF6D28D9)
+val InstrumentCyan = Color(0xFF00E5FF)
+val CyberViolet = Color(0xFF7C6BF5)
+val RoyalPurple = Color(0xFF5B4BC4)
 val SoftLavender = Color(0xFFC4B5FD)
 val LuminousCyan = Color(0xFF7DD3FC)
 val IndigoMist = Color(0xFF6366F1)

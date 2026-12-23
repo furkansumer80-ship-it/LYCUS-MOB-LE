@@ -6,10 +6,15 @@ import com.example.domain.ExecutionResult
 import com.example.domain.LycusAction
 import com.example.domain.PendingConfirmation
 
+import com.example.domain.ContactLookupResult
+import com.example.domain.TaskChannel
+import com.example.platform.integration.AppIntegrationExecutor
+
 class ActionExecutor(
     private val deviceController: DeviceController,
     private val mediaController: MediaController,
     private val weatherService: WeatherService,
+    private val appIntegrationExecutor: AppIntegrationExecutor,
     private val onSaveNote: suspend (String) -> Unit,
     private val onReadNotes: suspend () -> List<String>,
     private val onAddShoppingItem: suspend (String) -> Unit,
@@ -23,10 +28,70 @@ class ActionExecutor(
 
     suspend fun execute(action: LycusAction, bypassConfirmation: Boolean = false): ExecutionResult {
         if (action.isSensitive && !bypassConfirmation) {
+            // Check contact disambiguation BEFORE showing SMS confirmation
+            if (action is LycusAction.PrepareSms && !action.recipient.isNullOrBlank() && !deviceController.isPhoneLike(action.recipient)) {
+                when (val lookup = deviceController.lookupContactMatches(action.recipient)) {
+                    is ContactLookupResult.MultipleMatches -> {
+                        return ExecutionResult(
+                            success = false,
+                            spokenMessage = "'${action.recipient}' için ${lookup.matches.size} kişi bulundu. Lütfen aşağıdan doğru kişiyi seçin.",
+                            stepTitle = "Kişi Seçimi Gerekli",
+                            channel = TaskChannel.APP_INTEGRATION,
+                            disambiguationMatches = lookup.matches,
+                            smsPendingBody = action.message
+                        )
+                    }
+                    ContactLookupResult.PermissionMissing -> {
+                        return ExecutionResult(
+                            success = false,
+                            spokenMessage = "'${action.recipient}' kişisinin numarasını bulmak için Rehber izni gerekiyor. İsterseniz doğrudan telefon numarasıyla tekrar deneyebilirsiniz.",
+                            stepTitle = "Rehber İzni Gerekli",
+                            channel = TaskChannel.APP_INTEGRATION
+                        )
+                    }
+                    ContactLookupResult.NotFound -> {
+                        return ExecutionResult(
+                            success = false,
+                            spokenMessage = "Rehberde '${action.recipient}' adlı bir kişi bulunamadı.",
+                            stepTitle = "Kişi Bulunamadı",
+                            channel = TaskChannel.APP_INTEGRATION
+                        )
+                    }
+                    is ContactLookupResult.SingleMatch -> {
+                        val resolvedAction = action.copy(recipient = lookup.match.phoneNumber)
+                        val confirmation = PendingConfirmation(
+                            title = "SMS Taslağı Onayı",
+                            description = "${lookup.match.displayName} (${lookup.match.phoneNumber}) kişisine şu taslak açılacak: \"${action.message.orEmpty()}\". Gönderimi siz onaylarsınız.",
+                            confirmLabel = "Taslağı Aç",
+                            action = resolvedAction
+                        )
+                        return ExecutionResult(
+                            success = true,
+                            spokenMessage = "${confirmation.title}: Devam etmem için ekrandan onaylayın.",
+                            stepTitle = confirmation.title,
+                            requiresConfirmation = confirmation,
+                            channel = TaskChannel.VERIFICATION_FEEDBACK
+                        )
+                    }
+                }
+            }
+
             val confirmation = when (action) {
                 is LycusAction.PrepareSms -> PendingConfirmation(
                     title = "SMS Taslağı Onayı",
-                    description = "Mesaj uygulamasında şu taslak açılacak: \"${action.message}\". Gönderimi siz onaylarsınız.",
+                    description = buildString {
+                        if (!action.recipient.isNullOrBlank()) append("Alıcı: ${action.recipient}\n")
+                        append("Mesaj: \"${action.message.orEmpty()}\".\nGönderimi yalnızca siz onaylarsınız.")
+                    },
+                    confirmLabel = "Taslağı Aç",
+                    action = action
+                )
+                is LycusAction.PrepareEmail -> PendingConfirmation(
+                    title = "E-posta Taslağı Onayı",
+                    description = buildString {
+                        if (!action.recipient.isNullOrBlank()) append("Alıcı: ${action.recipient}\n")
+                        append("Taslak e-posta uygulamasında açılacak; gönderimi siz onaylarsınız.")
+                    },
                     confirmLabel = "Taslağı Aç",
                     action = action
                 )
@@ -49,7 +114,8 @@ class ActionExecutor(
                     success = true,
                     spokenMessage = "${confirmation.title}: Devam etmem için ekrandan onaylayın.",
                     stepTitle = confirmation.title,
-                    requiresConfirmation = confirmation
+                    requiresConfirmation = confirmation,
+                    channel = TaskChannel.VERIFICATION_FEEDBACK
                 )
             }
         }
@@ -228,11 +294,20 @@ class ActionExecutor(
             }
             is LycusAction.PrepareSms -> {
                 val (ok, msg) = deviceController.openSmsDraft(action.recipient, action.message)
-                ExecutionResult(ok, msg, "SMS Taslağı")
+                ExecutionResult(ok, msg, "SMS Taslağı", channel = TaskChannel.APP_INTEGRATION)
             }
             is LycusAction.OpenDialer -> {
                 val (ok, msg) = deviceController.openDialer(action.target)
-                ExecutionResult(ok, msg, "Arama Ekranı")
+                ExecutionResult(ok, msg, "Arama Ekranı", channel = TaskChannel.APP_INTEGRATION)
+            }
+            is LycusAction.YouTubeSearch -> {
+                appIntegrationExecutor.openYouTubeSearch(action.query)
+            }
+            is LycusAction.PrepareEmail -> {
+                appIntegrationExecutor.openEmailDraft(action.recipient, action.subject, action.body)
+            }
+            is LycusAction.OpenAppWithText -> {
+                appIntegrationExecutor.openAppWithPreparedText(action.appName, action.text, action.mode)
             }
             is LycusAction.RunRoutine -> {
                 val summary = onRunRoutine(action.routineKey)

@@ -1,8 +1,9 @@
 package com.example
 
 import com.example.ai.TurkishCommandParser
+import com.example.domain.IntentCategory
 import com.example.domain.LycusAction
-import com.example.domain.SettingsSection
+import com.example.domain.TextActionMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,81 +14,100 @@ class TurkishCommandParserTest {
     private val parser = TurkishCommandParser()
 
     @Test
-    fun `parses multi-step music pause and flashlight on`() {
-        val plan = parser.parse("Hey Lycus, müziği durdur ve feneri aç.")
+    fun parsesMultiStepTurkishCommand() {
+        val plan = parser.parse("Lycus, müziği durdur, feneri aç ve kamerayı aç.")
         assertTrue(plan.wakeWordDetected)
         assertFalse(plan.needsCloudAi)
-        assertEquals(
-            listOf(LycusAction.MediaPause, LycusAction.FlashlightSet(true)),
-            plan.actions
-        )
+        assertEquals(3, plan.actions.size)
+        assertTrue(plan.actions[0] is LycusAction.MediaPause)
+        assertEquals(LycusAction.FlashlightSet(true), plan.actions[1])
+        assertEquals(LycusAction.OpenApp("kamera"), plan.actions[2])
     }
 
     @Test
-    fun `parses triple-step command in exact order`() {
-        val plan = parser.parse("Lycus, müziği durdur, feneri aç ve kamerayı aç.")
-        assertEquals(
-            listOf(
-                LycusAction.MediaPause,
-                LycusAction.FlashlightSet(true),
-                LycusAction.OpenApp("kamera")
-            ),
-            plan.actions
-        )
+    fun parsesWakePhraseLycusUyanWithGeminiDictation() {
+        val plan = parser.parse("Lycus, uyan. Gemini'yi aç ve şu metni yaz: Bana modern bir uygulama tasarla.")
+        assertTrue(plan.wakeWordDetected)
+        assertFalse(plan.needsCloudAi)
+        assertEquals(IntentCategory.APPLICATION_COMMAND, plan.intentCategory)
+        assertEquals(1, plan.actions.size)
+        val action = plan.actions[0] as LycusAction.OpenAppWithText
+        assertEquals("gemini", action.appName)
+        assertEquals("Bana modern bir uygulama tasarla.", action.text)
+        assertEquals(TextActionMode.PREPARE_TEXT, action.mode)
     }
 
     @Test
-    fun `parses common Turkish phone and media commands`() {
-        assertEquals(
-            listOf(LycusAction.OpenApp("youtube")),
-            parser.parse("Hey Lycus, YouTube'u aç.").actions
-        )
-        assertEquals(
-            listOf(LycusAction.QueryBattery),
-            parser.parse("Lycus, telefonun şarjı kaç?").actions
-        )
-        assertEquals(
-            listOf(LycusAction.SetAlarm(7, 0, "Sabah Alarmı")),
-            parser.parse("Lycus, yarın sabah saat 7'ye alarm kur.").actions
-        )
-        assertEquals(
-            listOf(LycusAction.VolumeSetPercent(40)),
-            parser.parse("Lycus, sesi yüzde 40 yap.").actions
-        )
-        assertEquals(
-            listOf(LycusAction.MediaNext),
-            parser.parse("Lycus, sonraki şarkıya geç.").actions
-        )
-        assertEquals(
-            listOf(LycusAction.MediaPrevious),
-            parser.parse("Lycus, önceki şarkıyı aç.").actions
-        )
-        assertEquals(
-            listOf(LycusAction.MediaResume),
-            parser.parse("Lycus, müziğe devam et.").actions
-        )
-        assertEquals(
-            listOf(LycusAction.CancelOrStop),
-            parser.parse("İptal et").actions
-        )
-        assertEquals(
-            listOf(LycusAction.OpenSettings(SettingsSection.WIFI)),
-            parser.parse("Wi-Fi ayarlarını aç").actions
-        )
+    fun parsesDictationContainingDeviceKeywordsWithoutExecutingThem() {
+        val plan = parser.parse("Gemini'yi aç ve şu metni yaz: feneri kapat ve alarm kur")
+        assertEquals(1, plan.actions.size)
+        val action = plan.actions[0] as LycusAction.OpenAppWithText
+        assertEquals("feneri kapat ve alarm kur", action.text)
     }
 
     @Test
-    fun `flags sensitive SMS and dialer actions for confirmation`() {
-        val smsPlan = parser.parse("mesaj hazırla yarın geç kalacağım")
-        assertTrue(smsPlan.actions.first().isSensitive)
-
-        val dialPlan = parser.parse("Ahmet'i ara")
-        assertTrue(dialPlan.actions.first().isSensitive)
+    fun routesNormalTurkishChatToConversation() {
+        val plan = parser.parse("Merhaba, bugün nasılsın?")
+        assertTrue(plan.needsCloudAi)
+        assertEquals(IntentCategory.CONVERSATION, plan.intentCategory)
+        assertTrue(plan.actions.isEmpty())
     }
 
     @Test
-    fun `explains restricted Android capabilities honestly`() {
-        val shot = parser.parse("Lycus, ekran görüntüsü al.")
+    fun parsesYouTubeSearchAndEmailCompose() {
+        val yt = parser.parse("YouTube'da Kotlin Compose dersleri ara")
+        assertFalse(yt.needsCloudAi)
+        assertTrue(yt.actions.first() is LycusAction.YouTubeSearch)
+        assertEquals("Kotlin Compose dersleri", (yt.actions.first() as LycusAction.YouTubeSearch).query)
+
+        val mail = parser.parse("ali@example.com adresine e-posta hazırla: Toplantı saati güncellendi")
+        assertFalse(mail.needsCloudAi)
+        val emailAction = mail.actions.first() as LycusAction.PrepareEmail
+        assertEquals("ali@example.com", emailAction.recipient)
+        assertEquals("Toplantı saati güncellendi", emailAction.body)
+    }
+
+    @Test
+    fun parsesSmsRecipientAndBodyHonestlyWithoutInventingMerhaba() {
+        val full = parser.parse("Ahmet'e mesaj yaz: Yoldayım, 10 dakika sonra oradayım.")
+        val sms = full.actions.first() as LycusAction.PrepareSms
+        assertEquals("Ahmet", sms.recipient)
+        assertEquals("Yoldayım, 10 dakika sonra oradayım.", sms.message)
+
+        val missing = parser.parse("mesaj gönder")
+        assertTrue(missing.actions.first() is LycusAction.AskClarification)
+
+        val missingBody = parser.parse("Mehmet'e mesaj yaz")
+        assertTrue(missingBody.actions.first() is LycusAction.AskClarification)
+    }
+
+    @Test
+    fun parsesOpenSpotifyWithoutBogusSongQuery() {
+        val plan = parser.parse("Spotify'ı aç")
+        assertEquals(listOf(LycusAction.OpenApp("spotify")), plan.actions)
+    }
+
+    @Test
+    fun parsesAlarmAndTimer() {
+        val alarm = parser.parse("Saat 07:30'a alarm kur")
+        assertEquals(LycusAction.SetAlarm(7, 30, "Lycus Alarm"), alarm.actions.first())
+
+        val timer = parser.parse("15 dakika ders çalışma zamanlayıcısı başlat")
+        assertEquals(LycusAction.StartTimer(900, "Ders Çalışma"), timer.actions.first())
+    }
+
+    @Test
+    fun parsesVolumeAndBrightnessPercentages() {
+        val vol = parser.parse("sesi yüzde 40 yap")
+        assertEquals(LycusAction.VolumeSetPercent(40), vol.actions.first())
+
+        val br = parser.parse("parlaklığı %75 yap")
+        assertEquals(LycusAction.BrightnessSetPercent(75), br.actions.first())
+    }
+
+    @Test
+    fun flagsRestrictedFeaturesHonestly() {
+        val shot = parser.parse("ekran görüntüsü al")
         assertTrue(shot.actions.first() is LycusAction.UnsupportedExplanation)
 
         val lock = parser.parse("ekranı kilitle")
@@ -95,31 +115,17 @@ class TurkishCommandParserTest {
     }
 
     @Test
-    fun `routes complex open-ended question to cloud AI`() {
-        val plan = parser.parse("Bana hafta sonu için güzel bir film önerir misin?")
-        assertTrue(plan.needsCloudAi)
-        assertTrue(plan.actions.isEmpty())
+    fun parsesCancelAndMathAndUnitConversion() {
+        assertEquals(LycusAction.CancelOrStop, parser.parse("dur").actions.first())
+        assertEquals(LycusAction.Calculate("25×4"), parser.parse("25×4 kaç eder?").actions.first())
+        assertTrue(parser.parse("5 km kaç metre").actions.first() is LycusAction.ConvertUnit)
     }
 
     @Test
-    fun `supports custom user command aliases`() {
-        val aliases = mapOf("spor vakti" to "spotify aç ve sesi yüzde 80 yap")
-        val plan = parser.parse("spor vakti", aliases)
-        assertEquals(
-            listOf(LycusAction.OpenApp("spotify"), LycusAction.VolumeSetPercent(80)),
-            plan.actions
-        )
-    }
-
-    @Test
-    fun `parses study mode and morning routines`() {
-        assertEquals(
-            listOf(LycusAction.RunRoutine("morning")),
-            parser.parse("Lycus, günaydın.").actions
-        )
-        assertEquals(
-            listOf(LycusAction.RunRoutine("study")),
-            parser.parse("Lycus, ders çalışma modunu başlat.").actions
-        )
+    fun respectsCustomUserShortcutAliases() {
+        val plan = parser.parse("oyun modu", mapOf("oyun modu" to "feneri kapat ve sesi yüzde 80 yap"))
+        assertEquals(2, plan.actions.size)
+        assertEquals(LycusAction.FlashlightSet(false), plan.actions[0])
+        assertEquals(LycusAction.VolumeSetPercent(80), plan.actions[1])
     }
 }

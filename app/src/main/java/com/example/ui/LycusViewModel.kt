@@ -5,16 +5,25 @@ import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
+import com.example.ai.AiErrorClassifier
+import com.example.ai.GeminiAiException
 import com.example.ai.GeminiAiProvider
 import com.example.ai.TurkishCommandParser
 import com.example.ai.WakeWordMatcher
+import com.example.ai.WakeWordStateMachine
 import com.example.ai.WeatherService
+import com.example.core.ConnectivityMonitor
+import com.example.core.DiagnosticEvent
+import com.example.core.DiagnosticLogger
+import com.example.core.LogSeverity
+import com.example.core.NetworkStatus
 import com.example.data.CommandHistoryEntity
 import com.example.data.CustomShortcutEntity
 import com.example.data.LycusDatabase
@@ -24,19 +33,37 @@ import com.example.data.RoutineEntity
 import com.example.data.SettingsRepository
 import com.example.data.ShoppingItemEntity
 import com.example.domain.ActionStepLog
+import com.example.domain.ActiveTaskSnapshot
 import com.example.domain.AssistantState
 import com.example.domain.BatteryStatus
+import com.example.domain.ChannelState
+import com.example.domain.ConnectionTestResult
+import com.example.domain.ConnectionTestStatus
+import com.example.domain.ContactMatch
+import com.example.domain.IntentCategory
 import com.example.domain.ListeningMode
 import com.example.domain.LycusAction
+import com.example.domain.LycusError
 import com.example.domain.LycusSettings
+import com.example.domain.LycusVisualState
 import com.example.domain.MusicStatus
 import com.example.domain.PendingConfirmation
+import com.example.domain.PreparedTextFallback
+import com.example.domain.TaskChannel
+import com.example.domain.TaskStatus
+import com.example.domain.TaskStepDetail
 import com.example.domain.TimerState
+import com.example.domain.VoiceEngineState
+import com.example.domain.VoiceTurn
+import com.example.domain.WakeWordState
 import com.example.platform.ActionExecutor
 import com.example.platform.DeviceController
 import com.example.platform.MediaController
 import com.example.platform.PermissionItemStatus
 import com.example.platform.PermissionManager
+import com.example.platform.integration.AppCapabilityRegistry
+import com.example.platform.integration.AppIntegrationExecutor
+import com.example.platform.integration.AppIntegrationRuntimeStatus
 import com.example.voice.LycusVoiceService
 import com.example.voice.SpeechRecognitionManager
 import com.example.voice.TtsManager
@@ -54,6 +81,8 @@ import kotlinx.coroutines.launch
 
 private const val TAG = "LycusViewModel"
 private const val TIMER_CHANNEL_ID = "lycus_timer_channel"
+private const val MAX_CONSECUTIVE_WAKE_RECOVERIES = 2
+private const val DUPLICATE_SEND_DEBOUNCE_MS = 900L
 
 class LycusViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -63,6 +92,9 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
     private val parser = TurkishCommandParser()
     private val geminiProvider = GeminiAiProvider()
     private val weatherService = WeatherService()
+    private val connectivityMonitor = ConnectivityMonitor(context)
+    private val wakeStateMachine = WakeWordStateMachine(cooldownMs = 2_200L)
+    val appIntegrationExecutor = AppIntegrationExecutor(context)
 
     val mediaController = MediaController(context)
     val deviceController = DeviceController(context)
@@ -71,10 +103,18 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
     private val _assistantState = MutableStateFlow(AssistantState.IDLE)
     val assistantState: StateFlow<AssistantState> = _assistantState.asStateFlow()
 
+    private val _visualState = MutableStateFlow(LycusVisualState.IDLE)
+    val visualState: StateFlow<LycusVisualState> = _visualState.asStateFlow()
+
+    private val _wakeWordState = MutableStateFlow(WakeWordState.DISABLED)
+    val wakeWordState: StateFlow<WakeWordState> = _wakeWordState.asStateFlow()
+
     private val _liveTranscript = MutableStateFlow("")
     val liveTranscript: StateFlow<String> = _liveTranscript.asStateFlow()
 
-    private val _assistantReply = MutableStateFlow("Merhaba, ben Lycus. Komut vermek için mikrofona dokunun veya aşağıya yazın.")
+    private val _assistantReply = MutableStateFlow(
+        "Merhaba, ben Lycus. Komut vermek için mikrofona dokunun veya aşağıya yazın."
+    )
     val assistantReply: StateFlow<String> = _assistantReply.asStateFlow()
 
     private val _lastUsedCloudAi = MutableStateFlow(false)
@@ -82,6 +122,28 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _lastSteps = MutableStateFlow<List<ActionStepLog>>(emptyList())
     val lastSteps: StateFlow<List<ActionStepLog>> = _lastSteps.asStateFlow()
+
+    private val _activeTask = MutableStateFlow<ActiveTaskSnapshot?>(null)
+    val activeTask: StateFlow<ActiveTaskSnapshot?> = _activeTask.asStateFlow()
+
+    private val _lastError = MutableStateFlow<LycusError?>(null)
+    val lastError: StateFlow<LycusError?> = _lastError.asStateFlow()
+
+    private val _lastFailedDraft = MutableStateFlow<String?>(null)
+    val lastFailedDraft: StateFlow<String?> = _lastFailedDraft.asStateFlow()
+
+    private val _preparedTextFallback = MutableStateFlow<PreparedTextFallback?>(null)
+    val preparedTextFallback: StateFlow<PreparedTextFallback?> = _preparedTextFallback.asStateFlow()
+
+    private val _disambiguationContacts = MutableStateFlow<List<ContactMatch>>(emptyList())
+    val disambiguationContacts: StateFlow<List<ContactMatch>> = _disambiguationContacts.asStateFlow()
+    private var pendingDisambiguationSmsBody: String? = null
+
+    private val _connectionTest = MutableStateFlow(ConnectionTestResult())
+    val connectionTest: StateFlow<ConnectionTestResult> = _connectionTest.asStateFlow()
+
+    private val _integrationStatuses = MutableStateFlow<List<AppIntegrationRuntimeStatus>>(emptyList())
+    val integrationStatuses: StateFlow<List<AppIntegrationRuntimeStatus>> = _integrationStatuses.asStateFlow()
 
     private val _pendingConfirmation = MutableStateFlow<PendingConfirmation?>(null)
     val pendingConfirmation: StateFlow<PendingConfirmation?> = _pendingConfirmation.asStateFlow()
@@ -105,6 +167,8 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
     val isTorchOn: StateFlow<Boolean> = deviceController.isTorchOn
+    val networkStatus: StateFlow<NetworkStatus> = connectivityMonitor.status
+    val diagnosticEvents: StateFlow<List<DiagnosticEvent>> = DiagnosticLogger.events
 
     val settings: StateFlow<LycusSettings> = settingsRepo.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, LycusSettings())
@@ -127,63 +191,74 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
     val shortcuts: StateFlow<List<CustomShortcutEntity>> = db.shortcutDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val conversationHistory = ArrayDeque<VoiceTurn>(10)
     private var activeCommandJob: Job? = null
     private var timerJob: Job? = null
     private var wakeLoopActive = false
+    private var consecutiveWakeRecoveries = 0
     private var explicitStopInLastRun = false
+    private var lastSubmittedText = ""
+    private var lastSubmittedAtMs = 0L
 
     val ttsManager = TtsManager(context) {
         viewModelScope.launch {
+            speechManager.setTtsSpeaking(false)
+            wakeStateMachine.onSpeakingFinished(rearm = wakeLoopActive && !_micManuallyDisabled.value)
+            _wakeWordState.value = wakeStateMachine.state
+
             mediaController.releaseVoiceFocus(
                 explicitStopRequested = explicitStopInLastRun,
                 shouldAutoResume = settings.value.autoResumeMusic
             )
             if (_assistantState.value == AssistantState.SPEAKING) {
                 _assistantState.value = if (_micManuallyDisabled.value) AssistantState.MIC_DISABLED else AssistantState.COMPLETED
-                delay(1800)
+                _visualState.value = if (_micManuallyDisabled.value) LycusVisualState.MIC_DISABLED else LycusVisualState.CONVERGING
+                delay(900)
                 if (_assistantState.value == AssistantState.COMPLETED) {
-                    _assistantState.value = if (_micManuallyDisabled.value) AssistantState.MIC_DISABLED else AssistantState.IDLE
+                    _visualState.value = if (_micManuallyDisabled.value) LycusVisualState.MIC_DISABLED else LycusVisualState.COMPLETED
+                    delay(1000)
+                    if (_assistantState.value == AssistantState.COMPLETED) {
+                        _assistantState.value = if (_micManuallyDisabled.value) AssistantState.MIC_DISABLED else AssistantState.IDLE
+                        _visualState.value = if (_micManuallyDisabled.value) LycusVisualState.MIC_DISABLED else LycusVisualState.IDLE
+                    }
                 }
             }
             if (wakeLoopActive && !_micManuallyDisabled.value && permissionManager.hasMicrophonePermission()) {
-                delay(500)
-                startSpeechSession(isWakeLoop = true)
+                delay(900)
+                if (wakeLoopActive && !_micManuallyDisabled.value) {
+                    startSpeechSession(isWakeLoop = true)
+                }
             }
         }
     }
 
     val availableVoices: StateFlow<List<VoiceOption>> = ttsManager.availableVoices
+    val ttsReady: StateFlow<Boolean> = ttsManager.isReady
 
     val speechManager = SpeechRecognitionManager(
         context = context,
         onPartialResult = { partial ->
             _liveTranscript.value = partial
+            _visualState.value = LycusVisualState.RECOGNIZING
+            updateChannel(TaskChannel.VOICE_INPUT, TaskStatus.RUNNING, "Konuşma algılanıyor")
         },
         onFinalResult = { text, confidence ->
+            consecutiveWakeRecoveries = 0
             handleSpeechResult(text, confidence)
         },
-        onError = { errorMsg, isTimeout ->
-            if (wakeLoopActive && isTimeout && !_micManuallyDisabled.value && permissionManager.hasMicrophonePermission()) {
-                viewModelScope.launch {
-                    delay(650)
-                    if (wakeLoopActive && !_micManuallyDisabled.value) {
-                        startSpeechSession(isWakeLoop = true)
-                    }
-                }
-            } else {
-                mediaController.releaseVoiceFocus(false, settings.value.autoResumeMusic)
-                _assistantReply.value = errorMsg
-                _assistantState.value = if (_micManuallyDisabled.value) AssistantState.MIC_DISABLED else AssistantState.ERROR
-            }
+        onError = { errorMsg, isTimeout, _, isRecoverable ->
+            handleSpeechError(errorMsg, isTimeout, isRecoverable)
         }
     )
 
     val amplitude: StateFlow<Float> = speechManager.amplitude
+    val voiceEngineState: StateFlow<VoiceEngineState> = speechManager.engineState
 
     private val actionExecutor = ActionExecutor(
         deviceController = deviceController,
         mediaController = mediaController,
         weatherService = weatherService,
+        appIntegrationExecutor = appIntegrationExecutor,
         onSaveNote = { content -> db.noteDao().insert(NoteEntity(content = content)) },
         onReadNotes = { db.noteDao().getAllOnce().map { it.content } },
         onAddShoppingItem = { item -> db.shoppingDao().insert(ShoppingItemEntity(name = item)) },
@@ -196,9 +271,12 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     init {
+        connectivityMonitor.start()
+        refreshIntegrations()
         viewModelScope.launch {
             LycusDatabase.seedBuiltInRoutinesIfEmpty(db)
             settingsRepo.settingsFlow.collect { cfg ->
+                DiagnosticLogger.enabled = cfg.diagnosticLoggingEnabled
                 ttsManager.updateConfig(cfg.languageCode, cfg.speechRate, cfg.selectedVoiceName)
             }
         }
@@ -215,6 +293,11 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
         _permissionStatuses.value = permissionManager.getAllStatuses()
         _musicStatus.value = mediaController.getMusicStatus()
         _batteryStatus.value = deviceController.getBatteryStatus()
+        refreshIntegrations()
+    }
+
+    fun refreshIntegrations() {
+        _integrationStatuses.value = AppCapabilityRegistry.inspectAll(context)
     }
 
     fun toggleMicrophoneEnabled() {
@@ -223,9 +306,11 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
         if (nextDisabled) {
             stopAllVoiceActivity()
             _assistantState.value = AssistantState.MIC_DISABLED
-            _assistantReply.value = "Mikrofon kapatıldı. Tekrar açmak için kilit simgesine dokunun."
+            _visualState.value = LycusVisualState.MIC_DISABLED
+            _assistantReply.value = "Mikrofon kapatıldı. Tekrar açmak için mikrofon simgesine dokunun."
         } else {
             _assistantState.value = AssistantState.IDLE
+            _visualState.value = LycusVisualState.IDLE
             _assistantReply.value = "Mikrofon hazır. Komut verebilirsiniz."
         }
     }
@@ -242,13 +327,17 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
         if (_assistantState.value == AssistantState.LISTENING) {
             speechManager.stopListening()
             _assistantState.value = AssistantState.PROCESSING
+            _visualState.value = LycusVisualState.PROCESSING
             return
         }
         if (!permissionManager.hasMicrophonePermission()) {
             _assistantState.value = AssistantState.ERROR
+            _visualState.value = LycusVisualState.PERMISSION_REQUIRED
             _assistantReply.value = "Sesli komut için mikrofon izni gerekli."
             return
         }
+        _lastError.value = null
+        consecutiveWakeRecoveries = 0
         startSpeechSession(isWakeLoop = false)
     }
 
@@ -257,31 +346,51 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
             _statusMessage.value = "Uyandırma dinlemesi için mikrofon izni gerekli."
             return
         }
-        if (_micManuallyDisabled.value) {
-            _micManuallyDisabled.value = false
-        }
+        if (_micManuallyDisabled.value) _micManuallyDisabled.value = false
         wakeLoopActive = true
+        consecutiveWakeRecoveries = 0
+        wakeStateMachine.arm(true)
+        _wakeWordState.value = wakeStateMachine.state
         LycusVoiceService.start(context)
         startSpeechSession(isWakeLoop = true)
-        _statusMessage.value = "Ön plan uyandırma dinleme modu aktif."
+        _statusMessage.value = "Ön plan uyandırma dinleme modu aktif ('${settings.value.wakeWordPhrase}')."
     }
 
     fun stopAllVoiceActivity() {
         wakeLoopActive = false
+        consecutiveWakeRecoveries = 0
+        wakeStateMachine.arm(false)
+        _wakeWordState.value = wakeStateMachine.state
         activeCommandJob?.cancel()
         speechManager.cancel()
         ttsManager.stop()
+        speechManager.setTtsSpeaking(false)
         if (LycusVoiceService.isRunning) {
             LycusVoiceService.stop(context)
         }
         mediaController.releaseVoiceFocus(false, false)
         _assistantState.value = if (_micManuallyDisabled.value) AssistantState.MIC_DISABLED else AssistantState.IDLE
+        _visualState.value = if (_micManuallyDisabled.value) LycusVisualState.MIC_DISABLED else LycusVisualState.IDLE
+    }
+
+    fun cancelActiveTask() {
+        activeCommandJob?.cancel()
+        _activeTask.value = _activeTask.value?.copy(
+            overallStatus = TaskStatus.CANCELLED,
+            finishedAtMs = System.currentTimeMillis()
+        )
+        _assistantState.value = AssistantState.IDLE
+        _visualState.value = LycusVisualState.IDLE
+        _assistantReply.value = "Görev iptal edildi."
+        DiagnosticLogger.log("TASK", "Kullanıcı aktif görevi iptal etti.", LogSeverity.INFO, "USER_CANCEL")
     }
 
     fun interruptSpeaking() {
         ttsManager.stop()
+        speechManager.setTtsSpeaking(false)
         mediaController.releaseVoiceFocus(explicitStopInLastRun, settings.value.autoResumeMusic)
         _assistantState.value = if (_micManuallyDisabled.value) AssistantState.MIC_DISABLED else AssistantState.IDLE
+        _visualState.value = if (_micManuallyDisabled.value) LycusVisualState.MIC_DISABLED else LycusVisualState.IDLE
     }
 
     private fun startSpeechSession(isWakeLoop: Boolean) {
@@ -290,29 +399,76 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
         }
         _liveTranscript.value = ""
         _assistantState.value = AssistantState.LISTENING
+        _visualState.value = LycusVisualState.LISTENING
+        if (isWakeLoop) {
+            wakeStateMachine.onListeningStarted()
+            _wakeWordState.value = wakeStateMachine.state
+        }
         speechManager.startListening(
             languageCode = settings.value.languageCode,
             preferOffline = settings.value.localOnlyMode
         )
     }
 
+    private fun handleSpeechError(errorMsg: String, isTimeout: Boolean, isRecoverable: Boolean) {
+        // Bounded wake-word recovery — never loop infinitely!
+        if (wakeLoopActive && isRecoverable && !_micManuallyDisabled.value && permissionManager.hasMicrophonePermission()) {
+            if (consecutiveWakeRecoveries < MAX_CONSECUTIVE_WAKE_RECOVERIES) {
+                consecutiveWakeRecoveries++
+                _visualState.value = LycusVisualState.RECOVERING
+                viewModelScope.launch {
+                    val backoffMs = 800L * consecutiveWakeRecoveries
+                    delay(backoffMs)
+                    if (wakeLoopActive && !_micManuallyDisabled.value) {
+                        startSpeechSession(isWakeLoop = true)
+                    }
+                }
+                return
+            } else {
+                // Stop infinite restart loop gracefully
+                wakeLoopActive = false
+                wakeStateMachine.onError()
+                _wakeWordState.value = wakeStateMachine.state
+                if (LycusVoiceService.isRunning) LycusVoiceService.stop(context)
+                _assistantReply.value = "Sessizlik/tekrarlanan hata nedeniyle sürekli dinleme duraklatıldı. Tekrar başlatmak için dokunun."
+                _assistantState.value = AssistantState.IDLE
+                _visualState.value = LycusVisualState.IDLE
+                return
+            }
+        }
+
+        mediaController.releaseVoiceFocus(false, settings.value.autoResumeMusic)
+        _assistantReply.value = errorMsg
+        _assistantState.value = if (_micManuallyDisabled.value) AssistantState.MIC_DISABLED else AssistantState.ERROR
+        _visualState.value = when {
+            _micManuallyDisabled.value -> LycusVisualState.MIC_DISABLED
+            errorMsg.contains("izin", ignoreCase = true) -> LycusVisualState.PERMISSION_REQUIRED
+            isTimeout -> LycusVisualState.IDLE
+            else -> LycusVisualState.ERROR
+        }
+    }
+
     private fun handleSpeechResult(text: String, confidence: Float) {
         _liveTranscript.value = text
-        if (confidence < 0.35f) {
+        if (confidence < 0.32f) {
             _assistantReply.value = "Söylediğinizden emin olamadım, lütfen daha net tekrar edin."
             _assistantState.value = AssistantState.ERROR
+            _visualState.value = LycusVisualState.ERROR
             return
         }
 
         val wakeCfg = settings.value.wakeWordEnabled
         if (wakeLoopActive && wakeCfg) {
-            val match = WakeWordMatcher.matchAndStrip(text, requireHeyPrefix = settings.value.wakeWordPhrase.startsWith("Hey", true))
+            val match = wakeStateMachine.tryAcceptWakePhrase(text, settings.value.wakeWordPhrase)
+            _wakeWordState.value = wakeStateMachine.state
             if (!match.matched) {
-                // Keep quietly listening for wake word
-                viewModelScope.launch {
-                    delay(400)
-                    if (wakeLoopActive && !_micManuallyDisabled.value) {
-                        startSpeechSession(isWakeLoop = true)
+                if (consecutiveWakeRecoveries < MAX_CONSECUTIVE_WAKE_RECOVERIES) {
+                    consecutiveWakeRecoveries++
+                    viewModelScope.launch {
+                        delay(700)
+                        if (wakeLoopActive && !_micManuallyDisabled.value) {
+                            startSpeechSession(isWakeLoop = true)
+                        }
                     }
                 }
                 return
@@ -329,14 +485,91 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
     fun submitTextCommand(text: String) {
         val trimmed = text.trim()
         if (trimmed.isBlank()) return
+        val now = System.currentTimeMillis()
+        // Prevent duplicate accidental double-submission
+        if (trimmed == lastSubmittedText && (now - lastSubmittedAtMs) < DUPLICATE_SEND_DEBOUNCE_MS) {
+            return
+        }
+        lastSubmittedText = trimmed
+        lastSubmittedAtMs = now
         _liveTranscript.value = trimmed
+        _lastError.value = null
+        _lastFailedDraft.value = null
         processCommandText(trimmed)
+    }
+
+    fun retryLastFailed() {
+        val draft = _lastFailedDraft.value ?: return
+        _lastError.value = null
+        _lastFailedDraft.value = null
+        processCommandText(draft)
+    }
+
+    fun copyPreparedText(text: String) {
+        val ok = appIntegrationExecutor.copyToClipboard("Lycus Metni", text)
+        _statusMessage.value = if (ok) "Metin panoya kopyalandı." else "Panoya kopyalanamadı."
+    }
+
+    fun sharePreparedText(appName: String, text: String) {
+        val entry = AppCapabilityRegistry.findByName(appName)
+        val ok = appIntegrationExecutor.shareText("$appName ile Paylaş", text, targetPackage = null)
+        if (!ok && entry?.packageName != null) {
+            _statusMessage.value = "Paylaşım ekranı açılamadı."
+        }
+    }
+
+    fun dismissPreparedFallback() {
+        _preparedTextFallback.value = null
+    }
+
+    fun selectDisambiguatedContact(contact: ContactMatch) {
+        val body = pendingDisambiguationSmsBody
+        _disambiguationContacts.value = emptyList()
+        pendingDisambiguationSmsBody = null
+        _pendingConfirmation.value = PendingConfirmation(
+            title = "SMS Taslağı Onayı",
+            description = "${contact.displayName} (${contact.phoneNumber}) kişisine şu taslak açılacak: \"${body.orEmpty()}\". Gönderimi yalnızca siz onaylarsınız.",
+            confirmLabel = "Taslağı Aç",
+            action = LycusAction.PrepareSms(contact.phoneNumber, body)
+        )
+    }
+
+    fun dismissDisambiguation() {
+        _disambiguationContacts.value = emptyList()
+        pendingDisambiguationSmsBody = null
+        _assistantReply.value = "Kişi seçimi iptal edildi."
+        _assistantState.value = AssistantState.IDLE
+        _visualState.value = LycusVisualState.IDLE
     }
 
     private fun processCommandText(rawText: String) {
         activeCommandJob?.cancel()
+        val corrId = DiagnosticLogger.newCorrelationId()
+        val startedMs = System.currentTimeMillis()
+        _preparedTextFallback.value = null
+
+        _activeTask.value = ActiveTaskSnapshot(
+            taskId = corrId,
+            originalRequest = rawText,
+            intentCategory = IntentCategory.UNKNOWN,
+            overallStatus = TaskStatus.VALIDATING,
+            startedAtMs = startedMs,
+            channels = TaskChannel.entries.map {
+                ChannelState(
+                    channel = it,
+                    status = if (it == TaskChannel.VOICE_INPUT) TaskStatus.COMPLETED else if (it == TaskChannel.COMMAND_INTERPRETATION) TaskStatus.RUNNING else TaskStatus.IDLE,
+                    detail = if (it == TaskChannel.VOICE_INPUT) "Alındı" else if (it == TaskChannel.COMMAND_INTERPRETATION) "Çözümleniyor" else "Beklemede"
+                )
+            },
+            steps = emptyList(),
+            correlationId = corrId
+        )
+
         activeCommandJob = viewModelScope.launch {
             _assistantState.value = AssistantState.PROCESSING
+            _visualState.value = LycusVisualState.PROCESSING
+            wakeStateMachine.onProcessingStarted()
+            _wakeWordState.value = wakeStateMachine.state
             _lastSteps.value = emptyList()
             explicitStopInLastRun = false
 
@@ -347,6 +580,7 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
                 if (isLocked && settings.value.lockScreenPrivacyGuard) {
                     val norm = WakeWordMatcher.normalize(rawText)
                     if (norm.contains("not") || norm.contains("liste") || norm.contains("mesaj") || norm.contains("ara")) {
+                        updateChannel(TaskChannel.VERIFICATION_FEEDBACK, TaskStatus.AWAITING_PERMISSION, "Kilitli")
                         respondAndSpeak(
                             "Cihaz kilitliyken kişisel verileri korumak için bu bilgiyi sesli okuyamıyorum. Lütfen kilidi açın.",
                             listOf(ActionStepLog("Gizlilik Koruması", "Ekran kilitli", false)),
@@ -358,6 +592,9 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
 
                 val customAliases = db.shortcutDao().getAllOnce().associate { it.aliasPhrase to it.targetCommand }
                 val plan = parser.parse(rawText, customAliases)
+                _activeTask.value = _activeTask.value?.copy(intentCategory = plan.intentCategory)
+                updateChannel(TaskChannel.COMMAND_INTERPRETATION, TaskStatus.COMPLETED, plan.intentCategory.labelTr)
+                updateChannel(TaskChannel.TASK_PLANNING, TaskStatus.COMPLETED, if (plan.actions.isNotEmpty()) "${plan.actions.size} adım" else "AI yönlendirme")
 
                 if (plan.actions.contains(LycusAction.CancelOrStop)) {
                     stopAllVoiceActivity()
@@ -369,39 +606,74 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
 
                 if (!plan.needsCloudAi && plan.actions.isNotEmpty()) {
                     _lastUsedCloudAi.value = false
-                    executeActionsSequentially(rawText, plan.actions)
+                    executeActionsSequentially(rawText, plan.actions, corrId = corrId)
                     return@launch
                 }
 
-                // Route open-ended / complex requests to Firebase AI Logic if permitted
+                // Cloud AI routing for normal conversation or open-ended commands
                 val cfg = settings.value
                 if (!cfg.cloudAiEnabled || cfg.localOnlyMode) {
-                    val msg = "Bu komutu çevrimdışı modda anlayamadım. Basit cihaz komutlarını kullanabilir veya Ayarlar'dan bulut yapay zekâyı açabilirsiniz."
+                    val msg = "Bu isteği çevrimdışı modda işleyemiyorum. Temel cihaz komutlarını kullanabilir veya Ayarlar'dan bulut yapay zekâyı açabilirsiniz."
                     respondAndSpeak(msg, listOf(ActionStepLog("Yerel Mod", "Eşleşme bulunamadı", false)), usedCloud = false)
                     recordHistory(rawText, msg, "Yerel eşleşme yok", false, false)
                     return@launch
                 }
 
+                val netUsable = connectivityMonitor.queryCurrentStatus().isInternetUsable
+                _visualState.value = if (netUsable) LycusVisualState.CONNECTING else LycusVisualState.OFFLINE
+                updateChannel(TaskChannel.APP_INTEGRATION, TaskStatus.RUNNING, "Gemini AI")
                 _lastUsedCloudAi.value = true
-                _assistantReply.value = "Düşünüyorum..."
-                val aiResult = geminiProvider.interpretAndReply(rawText, cfg.languageCode)
+                _assistantReply.value = "Bağlanıyor..."
+
+                val aiResult = if (plan.intentCategory == IntentCategory.CONVERSATION) {
+                    geminiProvider.chatNaturally(
+                        userText = rawText,
+                        history = conversationHistory.toList(),
+                        languageCode = cfg.languageCode,
+                        isNetworkUsable = netUsable,
+                        correlationId = corrId
+                    ) { partial ->
+                        if (partial.isNotBlank()) _assistantReply.value = partial
+                    }
+                } else {
+                    geminiProvider.interpretAndReply(
+                        userText = rawText,
+                        languageCode = cfg.languageCode,
+                        isNetworkUsable = netUsable,
+                        correlationId = corrId
+                    )
+                }
+
                 aiResult.fold(
                     onSuccess = { interp ->
+                        pushTurn("user", rawText)
+                        pushTurn("model", interp.replyText)
+                        updateChannel(TaskChannel.APP_INTEGRATION, TaskStatus.COMPLETED, "${interp.latencyMs} ms")
                         if (interp.validatedActions.isNotEmpty()) {
-                            executeActionsSequentially(rawText, interp.validatedActions, prefixReply = interp.replyText, usedCloud = true)
+                            executeActionsSequentially(rawText, interp.validatedActions, prefixReply = interp.replyText, usedCloud = true, corrId = corrId)
                         } else {
-                            val steps = listOf(ActionStepLog("Yapay Zekâ Yanıtı", "Doğrudan yanıtlandı", true))
+                            updateChannel(TaskChannel.VERIFICATION_FEEDBACK, TaskStatus.COMPLETED, "Yanıtlandı")
+                            finishActiveTask(TaskStatus.COMPLETED)
+                            val steps = listOf(ActionStepLog("Yapay Zekâ Yanıtı", "${interp.usedModel} (${interp.latencyMs} ms)", true))
                             respondAndSpeak(interp.replyText, steps, usedCloud = true)
                             recordHistory(rawText, interp.replyText, "Yapay Zekâ", true, true)
                         }
                     },
                     onFailure = { err ->
-                        Log.e(TAG, "AI interpretation failed", err)
-                        val msg = "Yapay zekâ bağlantısında sorun oluştu: ${err.localizedMessage ?: "Bilinmeyen hata"}. Temel çevrimdışı komutlar çalışmaya devam eder."
-                        _assistantReply.value = msg
-                        _lastSteps.value = listOf(ActionStepLog("Yapay Zekâ Hatası", msg, false))
+                        val lycusErr = (err as? GeminiAiException)?.lycusError
+                            ?: AiErrorClassifier.classify(err, netUsable, corrId)
+                        Log.e(TAG, "AI failed [${lycusErr.technicalCode}]", err)
+                        _lastError.value = lycusErr
+                        _lastFailedDraft.value = rawText
+                        updateChannel(TaskChannel.APP_INTEGRATION, TaskStatus.FAILED, lycusErr.technicalCode)
+                        updateChannel(TaskChannel.VERIFICATION_FEEDBACK, TaskStatus.FAILED, lycusErr.category.labelTr)
+                        finishActiveTask(TaskStatus.FAILED)
+
+                        _assistantReply.value = lycusErr.userMessageTr
+                        _lastSteps.value = listOf(ActionStepLog(lycusErr.category.labelTr, lycusErr.technicalCode, false))
                         _assistantState.value = AssistantState.ERROR
-                        recordHistory(rawText, msg, "AI Hatası", false, true)
+                        _visualState.value = if (!netUsable) LycusVisualState.OFFLINE else LycusVisualState.ERROR
+                        recordHistory(rawText, lycusErr.userMessageTr, "AI Hatası: ${lycusErr.technicalCode}", false, true)
                     }
                 )
             } catch (e: CancellationException) {
@@ -409,8 +681,11 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 Log.e(TAG, "Command processing error", e)
                 val msg = "Komut işlenirken beklenmeyen bir hata oluştu."
+                DiagnosticLogger.log("TASK", "${e::class.java.simpleName}: $msg", LogSeverity.ERROR, "PROC_ERR", corrId)
                 _assistantReply.value = msg
                 _assistantState.value = AssistantState.ERROR
+                _visualState.value = LycusVisualState.ERROR
+                finishActiveTask(TaskStatus.FAILED)
             }
         }
     }
@@ -419,15 +694,52 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
         rawText: String,
         actions: List<LycusAction>,
         prefixReply: String? = null,
-        usedCloud: Boolean = false
+        usedCloud: Boolean = false,
+        corrId: String = DiagnosticLogger.newCorrelationId()
     ) {
         val steps = mutableListOf<ActionStepLog>()
+        val stepDetails = mutableListOf<TaskStepDetail>()
         val messages = mutableListOf<String>()
         var allSuccess = true
 
-        for (action in actions) {
+        for ((idx, action) in actions.withIndex()) {
+            val stepStart = System.currentTimeMillis()
             val result = actionExecutor.execute(action, bypassConfirmation = false)
+            val elapsed = (System.currentTimeMillis() - stepStart).coerceAtLeast(1L)
+
             steps.add(ActionStepLog(result.stepTitle, result.spokenMessage, result.success))
+            stepDetails.add(
+                TaskStepDetail(
+                    id = "$corrId-$idx",
+                    channel = result.channel,
+                    title = result.stepTitle,
+                    detail = result.spokenMessage,
+                    status = when {
+                        result.requiresConfirmation != null -> TaskStatus.AWAITING_CONFIRMATION
+                        result.success -> TaskStatus.COMPLETED
+                        else -> TaskStatus.FAILED
+                    },
+                    durationMs = elapsed,
+                    confirmationState = if (result.requiresConfirmation != null) "Bekleniyor" else "Tamam"
+                )
+            )
+            updateChannel(
+                result.channel,
+                when {
+                    result.requiresConfirmation != null -> TaskStatus.AWAITING_CONFIRMATION
+                    result.success -> TaskStatus.COMPLETED
+                    else -> TaskStatus.FAILED
+                },
+                result.stepTitle
+            )
+
+            if (result.preparedTextFallback != null) {
+                _preparedTextFallback.value = result.preparedTextFallback
+            }
+            if (!result.disambiguationMatches.isNullOrEmpty()) {
+                _disambiguationContacts.value = result.disambiguationMatches
+                pendingDisambiguationSmsBody = result.smsPendingBody
+            }
             if (result.requiresConfirmation != null) {
                 _pendingConfirmation.value = result.requiresConfirmation
             }
@@ -438,11 +750,11 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
             messages.add(result.spokenMessage)
         }
 
-        val combined = if (!prefixReply.isNullOrBlank() && messages.isEmpty()) {
-            prefixReply
-        } else {
-            messages.joinToString(" ")
-        }
+        _activeTask.value = _activeTask.value?.copy(steps = stepDetails)
+        updateChannel(TaskChannel.VERIFICATION_FEEDBACK, if (allSuccess) TaskStatus.COMPLETED else TaskStatus.FAILED, if (allSuccess) "Doğrulandı" else "Eksik/Uyarı")
+        finishActiveTask(if (allSuccess) TaskStatus.COMPLETED else TaskStatus.FAILED)
+
+        val combined = if (!prefixReply.isNullOrBlank() && messages.isEmpty()) prefixReply else messages.joinToString(" ")
         val summary = steps.joinToString(" • ") { it.title }
         recordHistory(rawText, combined, summary, allSuccess, usedCloud)
         refreshDeviceAndPermissions()
@@ -464,6 +776,47 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
         _pendingConfirmation.value = null
         _assistantReply.value = "İşlem iptal edildi."
         _assistantState.value = if (_micManuallyDisabled.value) AssistantState.MIC_DISABLED else AssistantState.IDLE
+        _visualState.value = if (_micManuallyDisabled.value) LycusVisualState.MIC_DISABLED else LycusVisualState.IDLE
+    }
+
+    fun testAiConnection() {
+        viewModelScope.launch {
+            _connectionTest.value = ConnectionTestResult(
+                status = ConnectionTestStatus.TESTING,
+                messageTr = "Firebase AI Logic bağlantısı test ediliyor..."
+            )
+            val netUsable = connectivityMonitor.queryCurrentStatus().isInternetUsable
+            val res = geminiProvider.testConnection(isNetworkUsable = netUsable)
+            _connectionTest.value = res
+        }
+    }
+
+    fun exportDiagnosticsReport() {
+        val report = DiagnosticLogger.exportSanitizedReport(
+            appVersion = "1.0 (Fixed)",
+            androidVersion = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+            deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}",
+            networkState = connectivityMonitor.queryCurrentStatus().transportLabelTr,
+            voiceState = voiceEngineState.value.labelTr,
+            ttsState = if (ttsReady.value) "Hazır" else "Hazır değil",
+            aiState = connectionTest.value.messageTr
+        )
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Lycus Anonim Tanılama Raporu")
+            putExtra(Intent.EXTRA_TEXT, report)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(Intent.createChooser(shareIntent, "Tanılama Raporunu Paylaş").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            _statusMessage.value = "Rapor paylaşılamadı."
+        }
+    }
+
+    fun clearDiagnosticLogs() {
+        DiagnosticLogger.clear()
+        _statusMessage.value = "Tanılama günlükleri temizlendi."
     }
 
     private fun respondAndSpeak(message: String, steps: List<ActionStepLog>, usedCloud: Boolean) {
@@ -473,10 +826,33 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
         if (settings.value.silentMode) {
             mediaController.releaseVoiceFocus(explicitStopInLastRun, settings.value.autoResumeMusic)
             _assistantState.value = if (_micManuallyDisabled.value) AssistantState.MIC_DISABLED else AssistantState.COMPLETED
+            _visualState.value = if (_micManuallyDisabled.value) LycusVisualState.MIC_DISABLED else LycusVisualState.COMPLETED
         } else {
+            speechManager.setTtsSpeaking(true) // Prevent TTS self-triggering
+            wakeStateMachine.onSpeakingStarted()
+            _wakeWordState.value = wakeStateMachine.state
             _assistantState.value = AssistantState.SPEAKING
+            _visualState.value = LycusVisualState.SPEAKING
             ttsManager.speak(message, silentMode = false)
         }
+    }
+
+    private fun updateChannel(channel: TaskChannel, status: TaskStatus, detail: String) {
+        val current = _activeTask.value ?: return
+        val updated = current.channels.map {
+            if (it.channel == channel) it.copy(status = status, detail = detail) else it
+        }
+        _activeTask.value = current.copy(channels = updated)
+    }
+
+    private fun finishActiveTask(status: TaskStatus) {
+        val current = _activeTask.value ?: return
+        _activeTask.value = current.copy(overallStatus = status, finishedAtMs = System.currentTimeMillis())
+    }
+
+    private fun pushTurn(role: String, text: String) {
+        if (conversationHistory.size >= 10) conversationHistory.removeFirst()
+        conversationHistory.addLast(VoiceTurn(role, text))
     }
 
     private suspend fun recordHistory(
@@ -486,6 +862,7 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
         success: Boolean,
         usedCloud: Boolean
     ) {
+        if (!settings.value.historyStorageEnabled) return
         db.commandHistoryDao().insert(
             CommandHistoryEntity(
                 userText = userText,
@@ -537,7 +914,6 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // In-app live timer (Pomodoro / Study / Countdown)
     fun startTimer(durationSeconds: Int, label: String) {
         timerJob?.cancel()
         val total = durationSeconds.coerceAtLeast(1)
@@ -602,7 +978,7 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
         nm.notify(2002, notif)
     }
 
-    // CRUD helpers for Notes, Shopping List, Reminders, Routines, Shortcuts, History
+    // CRUD helpers
     fun addNote(content: String) = viewModelScope.launch {
         if (content.isNotBlank()) db.noteDao().insert(NoteEntity(content = content.trim()))
     }
@@ -663,7 +1039,6 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
     fun clearHistory() = viewModelScope.launch { db.commandHistoryDao().clearAll() }
     fun deleteHistoryItem(id: Long) = viewModelScope.launch { db.commandHistoryDao().deleteById(id) }
 
-    // Settings updates
     fun updateSettings(transform: (LycusSettings) -> LycusSettings) {
         viewModelScope.launch {
             settingsRepo.update(transform)
@@ -691,6 +1066,7 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         wakeLoopActive = false
+        connectivityMonitor.stop()
         timerJob?.cancel()
         speechManager.release()
         ttsManager.release()

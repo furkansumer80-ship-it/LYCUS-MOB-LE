@@ -31,6 +31,9 @@ class SettingsRepository(private val context: Context) {
         val DUCK_MUSIC = booleanPreferencesKey("duck_music")
         val AUTO_RESUME_MUSIC = booleanPreferencesKey("auto_resume_music")
         val WAVEFORM_ENABLED = booleanPreferencesKey("waveform_enabled")
+        val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
+        val HISTORY_STORAGE_ENABLED = booleanPreferencesKey("history_storage_enabled")
+        val DIAGNOSTIC_LOGGING_ENABLED = booleanPreferencesKey("diagnostic_logging_enabled")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val DEFAULT_CITY = stringPreferencesKey("default_city")
     }
@@ -42,7 +45,7 @@ class SettingsRepository(private val context: Context) {
         LycusSettings(
             languageCode = prefs[Keys.LANGUAGE] ?: "tr-TR",
             wakeWordEnabled = prefs[Keys.WAKE_WORD_ENABLED] ?: true,
-            wakeWordPhrase = prefs[Keys.WAKE_WORD_PHRASE] ?: "Hey Lycus",
+            wakeWordPhrase = prefs[Keys.WAKE_WORD_PHRASE] ?: "Lycus, uyan",
             listeningMode = mode,
             speechRate = prefs[Keys.SPEECH_RATE] ?: 1.0f,
             silentMode = prefs[Keys.SILENT_MODE] ?: false,
@@ -53,6 +56,9 @@ class SettingsRepository(private val context: Context) {
             duckMusicDuringVoice = prefs[Keys.DUCK_MUSIC] ?: true,
             autoResumeMusic = prefs[Keys.AUTO_RESUME_MUSIC] ?: true,
             waveformEnabled = prefs[Keys.WAVEFORM_ENABLED] ?: true,
+            reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
+            historyStorageEnabled = prefs[Keys.HISTORY_STORAGE_ENABLED] ?: true,
+            diagnosticLoggingEnabled = prefs[Keys.DIAGNOSTIC_LOGGING_ENABLED] ?: true,
             onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
             defaultCity = prefs[Keys.DEFAULT_CITY] ?: "Istanbul"
         )
@@ -67,7 +73,7 @@ class SettingsRepository(private val context: Context) {
             val current = LycusSettings(
                 languageCode = prefs[Keys.LANGUAGE] ?: "tr-TR",
                 wakeWordEnabled = prefs[Keys.WAKE_WORD_ENABLED] ?: true,
-                wakeWordPhrase = prefs[Keys.WAKE_WORD_PHRASE] ?: "Hey Lycus",
+                wakeWordPhrase = prefs[Keys.WAKE_WORD_PHRASE] ?: "Lycus, uyan",
                 listeningMode = currentMode,
                 speechRate = prefs[Keys.SPEECH_RATE] ?: 1.0f,
                 silentMode = prefs[Keys.SILENT_MODE] ?: false,
@@ -78,6 +84,9 @@ class SettingsRepository(private val context: Context) {
                 duckMusicDuringVoice = prefs[Keys.DUCK_MUSIC] ?: true,
                 autoResumeMusic = prefs[Keys.AUTO_RESUME_MUSIC] ?: true,
                 waveformEnabled = prefs[Keys.WAVEFORM_ENABLED] ?: true,
+                reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
+                historyStorageEnabled = prefs[Keys.HISTORY_STORAGE_ENABLED] ?: true,
+                diagnosticLoggingEnabled = prefs[Keys.DIAGNOSTIC_LOGGING_ENABLED] ?: true,
                 onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
                 defaultCity = prefs[Keys.DEFAULT_CITY] ?: "Istanbul"
             )
@@ -95,6 +104,9 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.DUCK_MUSIC] = next.duckMusicDuringVoice
             prefs[Keys.AUTO_RESUME_MUSIC] = next.autoResumeMusic
             prefs[Keys.WAVEFORM_ENABLED] = next.waveformEnabled
+            prefs[Keys.REDUCED_MOTION] = next.reducedMotion
+            prefs[Keys.HISTORY_STORAGE_ENABLED] = next.historyStorageEnabled
+            prefs[Keys.DIAGNOSTIC_LOGGING_ENABLED] = next.diagnosticLoggingEnabled
             prefs[Keys.ONBOARDING_COMPLETED] = next.onboardingCompleted
             prefs[Keys.DEFAULT_CITY] = next.defaultCity
         }

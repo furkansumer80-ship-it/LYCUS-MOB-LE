@@ -78,11 +78,18 @@ sealed interface LycusAction {
     data class AddReminder(val title: String, val timeHint: String? = null) : LycusAction
     data class CreateCalendarEvent(val title: String, val timeHint: String? = null) : LycusAction
 
-    // Intents
+    // Intents & Capability-Based App Integrations
     data class WebSearch(val query: String) : LycusAction
     data class OpenMaps(val query: String, val navigate: Boolean = false) : LycusAction
-    data class PrepareSms(val recipient: String?, val message: String) : LycusAction
+    data class PrepareSms(val recipient: String?, val message: String?) : LycusAction
     data class OpenDialer(val target: String) : LycusAction
+    data class YouTubeSearch(val query: String) : LycusAction
+    data class PrepareEmail(val recipient: String?, val subject: String?, val body: String?) : LycusAction
+    data class OpenAppWithText(
+        val appName: String,
+        val text: String,
+        val mode: TextActionMode = TextActionMode.PREPARE_TEXT
+    ) : LycusAction
 
     // Routines & System
     data class RunRoutine(val routineKey: String) : LycusAction
@@ -96,7 +103,7 @@ sealed interface LycusAction {
     data class GeneralAnswer(val text: String) : LycusAction
 
     val isSensitive: Boolean
-        get() = this is PrepareSms || this is OpenDialer || this is ClearShoppingList
+        get() = this is PrepareSms || this is OpenDialer || this is ClearShoppingList || this is PrepareEmail
 
     val isExplicitMediaStop: Boolean
         get() = this is MediaPause || this is MediaStop
@@ -113,7 +120,12 @@ data class ExecutionResult(
     val spokenMessage: String,
     val stepTitle: String,
     val requiresConfirmation: PendingConfirmation? = null,
-    val wasExplicitMediaStop: Boolean = false
+    val wasExplicitMediaStop: Boolean = false,
+    val channel: TaskChannel = TaskChannel.DEVICE_MEDIA,
+    val preparedTextFallback: PreparedTextFallback? = null,
+    val disambiguationMatches: List<ContactMatch>? = null,
+    val smsPendingBody: String? = null,
+    val error: LycusError? = null
 )
 
 data class PendingConfirmation(
@@ -150,7 +162,7 @@ data class TimerState(
 data class LycusSettings(
     val languageCode: String = "tr-TR",
     val wakeWordEnabled: Boolean = true,
-    val wakeWordPhrase: String = "Hey Lycus",
+    val wakeWordPhrase: String = "Lycus, uyan",
     val listeningMode: ListeningMode = ListeningMode.PUSH_TO_TALK,
     val speechRate: Float = 1.0f,
     val silentMode: Boolean = false,
@@ -161,6 +173,9 @@ data class LycusSettings(
     val duckMusicDuringVoice: Boolean = true,
     val autoResumeMusic: Boolean = true,
     val waveformEnabled: Boolean = true,
+    val reducedMotion: Boolean = false,
+    val historyStorageEnabled: Boolean = true,
+    val diagnosticLoggingEnabled: Boolean = true,
     val onboardingCompleted: Boolean = false,
     val defaultCity: String = "Istanbul"
 )
@@ -171,5 +186,7 @@ data class ParsedCommandPlan(
     val wakeWordDetected: Boolean,
     val actions: List<LycusAction>,
     val confidence: Float,
-    val needsCloudAi: Boolean = false
+    val needsCloudAi: Boolean = false,
+    val intentCategory: IntentCategory = IntentCategory.UNKNOWN,
+    val extractedDictation: String? = null
 )

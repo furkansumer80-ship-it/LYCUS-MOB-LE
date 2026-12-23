@@ -43,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -54,15 +55,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.configureAppCheck
 import com.example.ui.LycusViewModel
 import com.example.ui.screens.AssistantHomeScreen
+import com.example.ui.screens.DiagnosticsScreen
 import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.IntegrationsScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ToolsScreen
 import com.example.ui.theme.DeepObsidian
-import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.InstrumentCyan
 import com.example.ui.theme.LycusTheme
 import com.example.ui.theme.SurfaceElevated
-import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VoidBlack
 import com.example.voice.LycusVoiceService
@@ -102,6 +104,12 @@ private data class NavDestination(
     val unselectedIcon: ImageVector
 )
 
+private enum class SettingsSubRoute {
+    NONE,
+    INTEGRATIONS,
+    DIAGNOSTICS
+}
+
 @Composable
 private fun LycusAppRoot(
     startListeningOnLaunch: Boolean,
@@ -109,11 +117,25 @@ private fun LycusAppRoot(
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val assistantState by vm.assistantState.collectAsStateWithLifecycle()
+    val visualState by vm.visualState.collectAsStateWithLifecycle()
+    val wakeWordState by vm.wakeWordState.collectAsStateWithLifecycle()
+    val networkStatus by vm.networkStatus.collectAsStateWithLifecycle()
     val amplitude by vm.amplitude.collectAsStateWithLifecycle()
     val liveTranscript by vm.liveTranscript.collectAsStateWithLifecycle()
     val assistantReply by vm.assistantReply.collectAsStateWithLifecycle()
     val lastUsedCloudAi by vm.lastUsedCloudAi.collectAsStateWithLifecycle()
     val lastSteps by vm.lastSteps.collectAsStateWithLifecycle()
+    val activeTask by vm.activeTask.collectAsStateWithLifecycle()
+    val lastError by vm.lastError.collectAsStateWithLifecycle()
+    val lastFailedDraft by vm.lastFailedDraft.collectAsStateWithLifecycle()
+    val preparedTextFallback by vm.preparedTextFallback.collectAsStateWithLifecycle()
+    val disambiguationContacts by vm.disambiguationContacts.collectAsStateWithLifecycle()
+    val connectionTest by vm.connectionTest.collectAsStateWithLifecycle()
+    val integrationStatuses by vm.integrationStatuses.collectAsStateWithLifecycle()
+    val diagnosticEvents by vm.diagnosticEvents.collectAsStateWithLifecycle()
+    val voiceEngineState by vm.voiceEngineState.collectAsStateWithLifecycle()
+    val ttsReady by vm.ttsReady.collectAsStateWithLifecycle()
+
     val musicStatus by vm.musicStatus.collectAsStateWithLifecycle()
     val batteryStatus by vm.batteryStatus.collectAsStateWithLifecycle()
     val isTorchOn by vm.isTorchOn.collectAsStateWithLifecycle()
@@ -135,27 +157,19 @@ private fun LycusAppRoot(
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { _ ->
-        vm.refreshDeviceAndPermissions()
-    }
+    ) { _ -> vm.refreshDeviceAndPermissions() }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { _ ->
-        vm.refreshDeviceAndPermissions()
-    }
+    ) { _ -> vm.refreshDeviceAndPermissions() }
 
     val contactsPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { _ ->
-        vm.refreshDeviceAndPermissions()
-    }
+    ) { _ -> vm.refreshDeviceAndPermissions() }
 
     val calendarPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { _ ->
-        vm.refreshDeviceAndPermissions()
-    }
+    ) { _ -> vm.refreshDeviceAndPermissions() }
 
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
@@ -194,8 +208,11 @@ private fun LycusAppRoot(
     }
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var settingsSubRoute by rememberSaveable { mutableStateOf(SettingsSubRoute.NONE) }
 
-    if (selectedTab != 0) {
+    if (settingsSubRoute != SettingsSubRoute.NONE) {
+        BackHandler { settingsSubRoute = SettingsSubRoute.NONE }
+    } else if (selectedTab != 0) {
         BackHandler { selectedTab = 0 }
     }
 
@@ -218,7 +235,7 @@ private fun LycusAppRoot(
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
-                if (!useRail) {
+                if (!useRail && settingsSubRoute == SettingsSubRoute.NONE) {
                     NavigationBar(
                         containerColor = DeepObsidian,
                         windowInsets = WindowInsets.navigationBars
@@ -238,8 +255,8 @@ private fun LycusAppRoot(
                                 },
                                 label = { Text(dest.label) },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = ElectricBlue,
-                                    selectedTextColor = ElectricBlue,
+                                    selectedIconColor = InstrumentCyan,
+                                    selectedTextColor = InstrumentCyan,
                                     indicatorColor = SurfaceElevated,
                                     unselectedIconColor = TextSecondary,
                                     unselectedTextColor = TextSecondary
@@ -255,7 +272,7 @@ private fun LycusAppRoot(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                if (useRail) {
+                if (useRail && settingsSubRoute == SettingsSubRoute.NONE) {
                     NavigationRail(containerColor = DeepObsidian) {
                         destinations.forEachIndexed { index, dest ->
                             NavigationRailItem(
@@ -272,8 +289,8 @@ private fun LycusAppRoot(
                                 },
                                 label = { Text(dest.label) },
                                 colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = ElectricBlue,
-                                    selectedTextColor = ElectricBlue,
+                                    selectedIconColor = InstrumentCyan,
+                                    selectedTextColor = InstrumentCyan,
                                     indicatorColor = SurfaceElevated,
                                     unselectedIconColor = TextSecondary,
                                     unselectedTextColor = TextSecondary
@@ -283,14 +300,41 @@ private fun LycusAppRoot(
                     }
                 }
 
-                when (selectedTab) {
-                    0 -> AssistantHomeScreen(
+                when {
+                    settingsSubRoute == SettingsSubRoute.INTEGRATIONS -> IntegrationsScreen(
+                        statuses = integrationStatuses,
+                        onBack = { settingsSubRoute = SettingsSubRoute.NONE }
+                    )
+
+                    settingsSubRoute == SettingsSubRoute.DIAGNOSTICS -> DiagnosticsScreen(
+                        appVersion = "1.0 (Fixed)",
+                        networkStatus = networkStatus,
+                        voiceEngineState = voiceEngineState,
+                        speechAvailable = vm.speechManager.isRecognitionAvailable(),
+                        ttsReady = ttsReady,
+                        connectionTest = connectionTest,
+                        events = diagnosticEvents,
+                        onTestAiConnection = { vm.testAiConnection() },
+                        onExportReport = { vm.exportDiagnosticsReport() },
+                        onClearLogs = { vm.clearDiagnosticLogs() },
+                        onBack = { settingsSubRoute = SettingsSubRoute.NONE }
+                    )
+
+                    selectedTab == 0 -> AssistantHomeScreen(
                         assistantState = assistantState,
+                        visualState = visualState,
+                        wakeWordState = wakeWordState,
+                        networkStatus = networkStatus,
                         amplitude = amplitude,
                         liveTranscript = liveTranscript,
                         assistantReply = assistantReply,
                         lastUsedCloudAi = lastUsedCloudAi,
                         lastSteps = lastSteps,
+                        activeTask = activeTask,
+                        lastError = lastError,
+                        lastFailedDraft = lastFailedDraft,
+                        preparedTextFallback = preparedTextFallback,
+                        disambiguationContacts = disambiguationContacts,
                         musicStatus = musicStatus,
                         batteryStatus = batteryStatus,
                         isTorchOn = isTorchOn,
@@ -303,6 +347,13 @@ private fun LycusAppRoot(
                         onToggleMicDisabled = { vm.toggleMicrophoneEnabled() },
                         onRequestMicPermission = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                         onSubmitTextCommand = { vm.submitTextCommand(it) },
+                        onCancelActiveTask = { vm.cancelActiveTask() },
+                        onRetryLastFailed = { vm.retryLastFailed() },
+                        onCopyPreparedText = { vm.copyPreparedText(it) },
+                        onSharePreparedText = { app, txt -> vm.sharePreparedText(app, txt) },
+                        onDismissPreparedFallback = { vm.dismissPreparedFallback() },
+                        onSelectDisambiguatedContact = { vm.selectDisambiguatedContact(it) },
+                        onDismissDisambiguation = { vm.dismissDisambiguation() },
                         onMediaAction = { action ->
                             when (action) {
                                 "pause" -> vm.submitTextCommand("müziği durdur")
@@ -322,7 +373,7 @@ private fun LycusAppRoot(
                         onDismissPending = { vm.dismissPendingAction() }
                     )
 
-                    1 -> ToolsScreen(
+                    selectedTab == 1 -> ToolsScreen(
                         routines = routines,
                         notes = notes,
                         shoppingItems = shoppingItems,
@@ -355,7 +406,7 @@ private fun LycusAppRoot(
                         }
                     )
 
-                    2 -> HistoryScreen(
+                    selectedTab == 2 -> HistoryScreen(
                         history = history,
                         onReplayCommand = {
                             selectedTab = 0
@@ -365,7 +416,7 @@ private fun LycusAppRoot(
                         onClearAll = { vm.clearHistory() }
                     )
 
-                    3 -> SettingsScreen(
+                    selectedTab == 3 -> SettingsScreen(
                         settings = settings,
                         availableVoices = availableVoices,
                         permissionStatuses = permissionStatuses,
@@ -375,6 +426,11 @@ private fun LycusAppRoot(
                         onStopWakeService = { vm.stopAllVoiceActivity() },
                         onRequestPermission = requestPermById,
                         onOpenSpecialPermission = { vm.permissionManager.openSpecialSetting(it) },
+                        onOpenIntegrations = {
+                            vm.refreshIntegrations()
+                            settingsSubRoute = SettingsSubRoute.INTEGRATIONS
+                        },
+                        onOpenDiagnostics = { settingsSubRoute = SettingsSubRoute.DIAGNOSTICS },
                         onResetSettings = { vm.resetSettings() }
                     )
                 }
