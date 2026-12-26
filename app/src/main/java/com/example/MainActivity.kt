@@ -1,9 +1,13 @@
 package com.example
 
 import android.Manifest
+import android.app.Activity
+import android.app.role.RoleManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -40,6 +44,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,11 +54,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.core.configureAppCheck
 import com.example.ui.LycusViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.example.ui.screens.AssistantHomeScreen
 import com.example.ui.screens.DiagnosticsScreen
 import com.example.ui.screens.HistoryScreen
@@ -69,11 +79,24 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VoidBlack
 import com.example.voice.LycusVoiceService
 
+data class WakeIntentPayload(
+    val startListening: Boolean,
+    val wakePhrase: String = "",
+    val pendingCommand: String = "",
+    val lockScreenWake: Boolean = false,
+    val nonce: Long = System.nanoTime()
+)
+
 class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_START_LISTENING = "com.example.lycus.EXTRA_START_LISTENING"
+        const val EXTRA_WAKE_PHRASE = "com.example.lycus.EXTRA_WAKE_PHRASE"
+        const val EXTRA_PENDING_COMMAND = "com.example.lycus.EXTRA_PENDING_COMMAND"
+        const val EXTRA_LOCK_SCREEN_WAKE = "com.example.lycus.EXTRA_LOCK_SCREEN_WAKE"
     }
+
+    private val incomingWakeFlow = MutableStateFlow<WakeIntentPayload?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,12 +105,15 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
 
         enableEdgeToEdge()
-
-        val startListening = intent?.getBooleanExtra(EXTRA_START_LISTENING, false) == true
+        applyLockScreenFlagsIfNeeded(intent)
+        dispatchWakeIntent(intent)
 
         setContent {
             LycusTheme {
-                LycusAppRoot(startListeningOnLaunch = startListening)
+                LycusAppRoot(
+                    incomingWakeFlow = incomingWakeFlow,
+                    onConsumeWake = { incomingWakeFlow.value = null }
+                )
             }
         }
     }
@@ -95,6 +121,33 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        applyLockScreenFlagsIfNeeded(intent)
+        dispatchWakeIntent(intent)
+    }
+
+    private fun dispatchWakeIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_START_LISTENING, false) == true) {
+            incomingWakeFlow.value = WakeIntentPayload(
+                startListening = true,
+                wakePhrase = intent.getStringExtra(EXTRA_WAKE_PHRASE).orEmpty(),
+                pendingCommand = intent.getStringExtra(EXTRA_PENDING_COMMAND).orEmpty(),
+                lockScreenWake = intent.getBooleanExtra(EXTRA_LOCK_SCREEN_WAKE, false)
+            )
+        }
+    }
+
+    private fun applyLockScreenFlagsIfNeeded(intent: Intent?) {
+        val lockWake = intent?.getBooleanExtra(EXTRA_LOCK_SCREEN_WAKE, false) == true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(lockWake)
+            setTurnScreenOn(lockWake)
+        } else if (lockWake) {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            )
+        }
     }
 }
 
@@ -112,9 +165,14 @@ private enum class SettingsSubRoute {
 
 @Composable
 private fun LycusAppRoot(
-    startListeningOnLaunch: Boolean,
+    incomingWakeFlow: MutableStateFlow<WakeIntentPayload?>,
+    onConsumeWake: () -> Unit,
     vm: LycusViewModel = viewModel()
 ) {
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     val settings by vm.settings.collectAsStateWithLifecycle()
     val assistantState by vm.assistantState.collectAsStateWithLifecycle()
     val visualState by vm.visualState.collectAsStateWithLifecycle()
@@ -136,6 +194,12 @@ private fun LycusAppRoot(
     val voiceEngineState by vm.voiceEngineState.collectAsStateWithLifecycle()
     val ttsReady by vm.ttsReady.collectAsStateWithLifecycle()
 
+    val activationState by vm.activationState.collectAsStateWithLifecycle()
+    val isDefaultAssistant by vm.isDefaultAssistant.collectAsStateWithLifecycle()
+    val pendingUnlockPrompt by vm.pendingUnlockPrompt.collectAsStateWithLifecycle()
+    val wakeServiceStatus by vm.wakeServiceStatus.collectAsStateWithLifecycle()
+    val incomingWake by incomingWakeFlow.collectAsStateWithLifecycle()
+
     val musicStatus by vm.musicStatus.collectAsStateWithLifecycle()
     val batteryStatus by vm.batteryStatus.collectAsStateWithLifecycle()
     val isTorchOn by vm.isTorchOn.collectAsStateWithLifecycle()
@@ -155,6 +219,10 @@ private fun LycusAppRoot(
 
     val snackbarHostState = remember { SnackbarHostState() }
 
+    val assistantRoleLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { _ -> vm.refreshActivationState() }
+
     val micPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { _ -> vm.refreshDeviceAndPermissions() }
@@ -171,6 +239,21 @@ private fun LycusAppRoot(
         ActivityResultContracts.RequestPermission()
     ) { _ -> vm.refreshDeviceAndPermissions() }
 
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    vm.onAppForegroundChanged(true)
+                    vm.refreshActivationState()
+                }
+                Lifecycle.Event.ON_PAUSE -> vm.onAppForegroundChanged(false)
+                else -> {}
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
             snackbarHostState.showSnackbar(it)
@@ -178,9 +261,19 @@ private fun LycusAppRoot(
         }
     }
 
-    LaunchedEffect(startListeningOnLaunch) {
-        if (startListeningOnLaunch && vm.permissionManager.hasMicrophonePermission()) {
-            vm.onMicButtonPressed()
+    LaunchedEffect(incomingWake?.nonce) {
+        val payload = incomingWake ?: return@LaunchedEffect
+        onConsumeWake()
+        if (payload.startListening && vm.permissionManager.hasMicrophonePermission()) {
+            if (payload.wakePhrase.isNotBlank() || payload.pendingCommand.isNotBlank()) {
+                vm.handleWakeActivation(
+                    wakePhrase = payload.wakePhrase.ifBlank { "Lycus" },
+                    pendingCommand = payload.pendingCommand,
+                    isLocked = payload.lockScreenWake || vm.deviceStateMonitor.isDeviceLocked()
+                )
+            } else {
+                vm.onMicButtonPressed()
+            }
         }
     }
 
@@ -209,6 +302,39 @@ private fun LycusAppRoot(
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var settingsSubRoute by rememberSaveable { mutableStateOf(SettingsSubRoute.NONE) }
+
+    LaunchedEffect(Unit) {
+        vm.navigationEvent.collect { dest ->
+            when (dest) {
+                "settings" -> {
+                    settingsSubRoute = SettingsSubRoute.NONE
+                    selectedTab = 3
+                    vm.refreshDeviceAndPermissions()
+                }
+                "history" -> {
+                    settingsSubRoute = SettingsSubRoute.NONE
+                    selectedTab = 2
+                }
+                "tools" -> {
+                    settingsSubRoute = SettingsSubRoute.NONE
+                    selectedTab = 1
+                }
+                "diagnostics" -> {
+                    selectedTab = 3
+                    settingsSubRoute = SettingsSubRoute.DIAGNOSTICS
+                }
+                "integrations" -> {
+                    selectedTab = 3
+                    vm.refreshIntegrations()
+                    settingsSubRoute = SettingsSubRoute.INTEGRATIONS
+                }
+                else -> {
+                    settingsSubRoute = SettingsSubRoute.NONE
+                    selectedTab = 0
+                }
+            }
+        }
+    }
 
     if (settingsSubRoute != SettingsSubRoute.NONE) {
         BackHandler { settingsSubRoute = SettingsSubRoute.NONE }
@@ -343,6 +469,18 @@ private fun LycusAppRoot(
                         settings = settings,
                         hasMicPermission = hasMicPermission,
                         pendingConfirmation = pendingConfirmation,
+                        activationState = activationState,
+                        pendingUnlockPrompt = pendingUnlockPrompt,
+                        onRequestUnlock = {
+                            if (activity != null) {
+                                vm.deviceStateMonitor.requestUnlockForPendingAction(
+                                    activity = activity,
+                                    onUnlocked = { vm.onDeviceUnlockedConfirmed() },
+                                    onCancelledOrFailed = {}
+                                )
+                            }
+                        },
+                        onDismissUnlock = { vm.dismissPendingUnlock() },
                         onMicPress = { vm.onMicButtonPressed() },
                         onToggleMicDisabled = { vm.toggleMicrophoneEnabled() },
                         onRequestMicPermission = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
@@ -421,9 +559,26 @@ private fun LycusAppRoot(
                         availableVoices = availableVoices,
                         permissionStatuses = permissionStatuses,
                         isWakeServiceRunning = LycusVoiceService.isRunning,
+                        activationState = activationState,
+                        isDefaultAssistant = isDefaultAssistant,
+                        wakeServiceStatus = wakeServiceStatus,
                         onUpdateSettings = { vm.updateSettings(it) },
                         onStartWakeService = { vm.startForegroundWakeMode() },
                         onStopWakeService = { vm.stopAllVoiceActivity() },
+                        onRequestDefaultAssistant = {
+                            try {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                    val roleManager = context.getSystemService(RoleManager::class.java)
+                                    if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT) && !roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+                                        assistantRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+                                        return@SettingsScreen
+                                    }
+                                }
+                                assistantRoleLauncher.launch(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+                            } catch (_: Exception) {
+                                vm.permissionManager.openSpecialSetting("apps")
+                            }
+                        },
                         onRequestPermission = requestPermById,
                         onOpenSpecialPermission = { vm.permissionManager.openSpecialSetting(it) },
                         onOpenIntegrations = {

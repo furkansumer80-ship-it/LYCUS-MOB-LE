@@ -44,6 +44,7 @@ sealed interface LycusAction {
     data object MediaStop : LycusAction
     data object MediaNext : LycusAction
     data object MediaPrevious : LycusAction
+    data class MediaSeek(val deltaSeconds: Int) : LycusAction
     data class MediaSearch(val query: String, val appHint: String? = null) : LycusAction
 
     // Audio & Device
@@ -91,8 +92,10 @@ sealed interface LycusAction {
         val mode: TextActionMode = TextActionMode.PREPARE_TEXT
     ) : LycusAction
 
-    // Routines & System
+    // Routines, Navigation & System
     data class RunRoutine(val routineKey: String) : LycusAction
+    data class NavigateUi(val destination: String) : LycusAction
+    data class VoiceHelp(val topic: String? = null) : LycusAction
     data object CancelOrStop : LycusAction
     data class AskClarification(val question: String) : LycusAction
     data class UnsupportedExplanation(
@@ -164,6 +167,10 @@ data class LycusSettings(
     val wakeWordEnabled: Boolean = true,
     val wakeWordPhrase: String = "Lycus, uyan",
     val listeningMode: ListeningMode = ListeningMode.PUSH_TO_TALK,
+    val conversationMode: ConversationMode = ConversationMode.FOLLOW_UP_LISTENING,
+    val lockScreenVoiceEnabled: Boolean = false,
+    val screenOffWakeEnabled: Boolean = false,
+    val lockScreenCommandsEnabled: Boolean = true,
     val speechRate: Float = 1.0f,
     val silentMode: Boolean = false,
     val selectedVoiceName: String = "",

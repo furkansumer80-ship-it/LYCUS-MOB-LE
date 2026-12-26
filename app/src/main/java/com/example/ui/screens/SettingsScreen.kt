@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Hearing
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.RestartAlt
@@ -49,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.domain.ConversationMode
+import com.example.domain.DeviceActivationState
 import com.example.domain.ListeningMode
 import com.example.domain.LycusSettings
 import com.example.platform.PermissionItemStatus
@@ -57,6 +60,7 @@ import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.EmeraldPulse
+import com.example.ui.theme.InstrumentCyan
 import com.example.ui.theme.SubtleBorder
 import com.example.ui.theme.SurfaceElevated
 import com.example.ui.theme.SurfaceLayer
@@ -71,9 +75,13 @@ fun SettingsScreen(
     availableVoices: List<VoiceOption>,
     permissionStatuses: List<PermissionItemStatus>,
     isWakeServiceRunning: Boolean,
+    activationState: DeviceActivationState = DeviceActivationState.UNLOCKED_VISIBLE,
+    isDefaultAssistant: Boolean = false,
+    wakeServiceStatus: String = "Beklemede",
     onUpdateSettings: ((LycusSettings) -> LycusSettings) -> Unit,
     onStartWakeService: () -> Unit,
     onStopWakeService: () -> Unit,
+    onRequestDefaultAssistant: () -> Unit = {},
     onRequestPermission: (String) -> Unit,
     onOpenSpecialPermission: (String) -> Unit,
     onOpenIntegrations: () -> Unit,
@@ -176,10 +184,10 @@ fun SettingsScreen(
                     )
 
                     SwitchRow(
-                        label = "Sessiz Yanıt Modu",
-                        subtitle = "Yanıtları sesli okumadan yalnızca ekranda göster",
-                        checked = settings.silentMode,
-                        onCheckedChange = { c -> onUpdateSettings { it.copy(silentMode = c) } }
+                        label = "Sesli yanıtlar",
+                        subtitle = "Kapalıyken yanıtlar sesli okunmadan yalnızca ekranda gösterilir",
+                        checked = !settings.silentMode,
+                        onCheckedChange = { c -> onUpdateSettings { it.copy(silentMode = !c) } }
                     )
 
                     SwitchRow(
@@ -213,26 +221,69 @@ fun SettingsScreen(
                 }
             }
 
-            // Wake Word & Listening Mode
+            // Wake Word, Hands-Free & Listening Mode (Section 39.6)
             item {
-                SettingsCard(title = "Uyandırma Kelimesi & Dinleme", icon = Icons.Filled.Hearing) {
+                SettingsCard(title = "Sesle uyandırma", icon = Icons.Filled.Hearing) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = SurfaceElevated,
+                        border = BorderStroke(1.dp, InstrumentCyan.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Anlık Durum: ${activationState.labelTr}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = InstrumentCyan
+                            )
+                            Text(
+                                text = "Ön plan servisi: $wakeServiceStatus",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+
                     SwitchRow(
-                        label = "Uyandırma Kelimesi Filtresi",
-                        subtitle = "Arka plan dinlemesinde yalnızca uyandırma ifadesiyle yanıt ver",
+                        label = "Sesle uyandırma",
+                        subtitle = "Ön plan dinleme etkinken uyandırma ifadesini algılayıp “Dinliyorum.” der",
                         checked = settings.wakeWordEnabled,
                         onCheckedChange = { c -> onUpdateSettings { it.copy(wakeWordEnabled = c) } }
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Lycus, uyan", "Hey Lycus", "Lycus").forEach { phrase ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Lycus, uyan", "Sistemi başlat", "Hey Lycus").forEach { phrase ->
                             FilterChip(
                                 selected = settings.wakeWordPhrase == phrase,
                                 onClick = { onUpdateSettings { it.copy(wakeWordPhrase = phrase) } },
-                                label = { Text(phrase) }
+                                label = { Text(phrase, maxLines = 1) }
                             )
                         }
                     }
 
                     Spacer(Modifier.height(4.dp))
+                    Text("Konuşma Sürekliliği Modu", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                    ConversationMode.entries.forEach { mode ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onUpdateSettings { it.copy(conversationMode = mode) } }
+                                .padding(vertical = 2.dp)
+                        ) {
+                            RadioButton(
+                                selected = settings.conversationMode == mode,
+                                onClick = { onUpdateSettings { it.copy(conversationMode = mode) } },
+                                colors = RadioButtonDefaults.colors(selectedColor = InstrumentCyan)
+                            )
+                            Column {
+                                Text(mode.titleTr, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                Text(mode.subtitleTr, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+                    Text("Dinleme Modu", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                     ListeningMode.entries.forEach { mode ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -276,7 +327,69 @@ fun SettingsScreen(
                     }
 
                     HonestNoteBanner(
-                        "Android kısıtlamaları nedeniyle ekran kapalıyken veya yüksek sesli hoparlör müziği çalarken üçüncü taraf uygulamalarda sürekli uyandırma garantilenmez. Bu durumda Bas-Konuş ve Hızlı Ayarlar kutucuğu güvenilir alternatiftir."
+                        "Pil & Mikrofon: Sürekli ön plan dinleme görünür bildirimle mikrofon kullanır ve pil tüketimini artırır. Uygulama 'Durdurmaya zorla' ile kapatılırsa Android dinlemeyi durdurur."
+                    )
+                }
+            }
+
+            // Section 39.6 — Lock-Screen & Default Digital Assistant Controls
+            item {
+                SettingsCard(title = "Kilit Ekranı & Dijital Asistan", icon = Icons.Filled.Lock) {
+                    SwitchRow(
+                        label = "Kilit ekranında sesli kullanım",
+                        subtitle = "Kapatıldığında kilitli ekranda aktivasyon hemen devre dışı kalır",
+                        checked = settings.lockScreenVoiceEnabled,
+                        onCheckedChange = { c -> onUpdateSettings { it.copy(lockScreenVoiceEnabled = c) } }
+                    )
+                    SwitchRow(
+                        label = "Ekran kapalıyken uyandırma",
+                        subtitle = "Yalnızca cihazın desteklediği sistem asistanı/uyandırma mekanizması aktifken çalışır",
+                        checked = settings.screenOffWakeEnabled,
+                        onCheckedChange = { c -> onUpdateSettings { it.copy(screenOffWakeEnabled = c) } }
+                    )
+                    SwitchRow(
+                        label = "Kilit ekranında izin verilen işlemler",
+                        subtitle = "Saat, pil, fener, müzik kontrolü ve sayaç kilitliyken çalışabilir; mesaj/not/özel uygulamalar her zaman kilit açma ister",
+                        checked = settings.lockScreenCommandsEnabled,
+                        onCheckedChange = { c -> onUpdateSettings { it.copy(lockScreenCommandsEnabled = c) } }
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = SurfaceElevated,
+                        border = BorderStroke(1.dp, SubtleBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isDefaultAssistant) Icons.Filled.CheckCircle else Icons.Filled.WarningAmber,
+                                contentDescription = null,
+                                tint = if (isDefaultAssistant) EmeraldPulse else AmberGlow
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Varsayılan dijital asistan", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                Text(
+                                    text = if (isDefaultAssistant) "Lycus seçili (VoiceInteractionService aktif)" else "Seçili değil — kilit ekranı asistan kısayolu için önerilir",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onRequestDefaultAssistant,
+                                border = BorderStroke(1.dp, ElectricBlue.copy(alpha = 0.6f)),
+                                modifier = Modifier.testTag("select_default_assistant_button")
+                            ) {
+                                Text(if (isDefaultAssistant) "Ayarlar" else "Seç")
+                            }
+                        }
+                    }
+
+                    HonestNoteBanner(
+                        "Önemli Android Sınırı: Ekran tamamen kapalıyken ve uygulama zorla durdurulmuşken donanımsal DSP hotword erişimi yalnızca sistem imzalı asistanlara açıktır. Lycus güvenliği aşmaz, ekran kilidini sessizce açmaz ve ses tanımayı kimlik doğrulama yerine kullanmaz."
                     )
                 }
             }

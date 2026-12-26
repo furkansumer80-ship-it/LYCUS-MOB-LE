@@ -23,7 +23,9 @@ class ActionExecutor(
     private val onAddReminder: suspend (String, String?) -> Unit,
     private val onStartInAppTimer: (Int, String) -> Unit,
     private val onRunRoutine: suspend (String) -> String,
-    private val defaultCityProvider: () -> String
+    private val defaultCityProvider: () -> String,
+    private val onNavigateUi: (String) -> String = { "Ekran açılıyor." },
+    private val onVoiceHelp: (String?) -> String = { "Size nasıl yardımcı olabilirim?" }
 ) {
 
     suspend fun execute(action: LycusAction, bypassConfirmation: Boolean = false): ExecutionResult {
@@ -140,6 +142,11 @@ class ActionExecutor(
             LycusAction.MediaPrevious -> {
                 val msg = mediaController.previous()
                 ExecutionResult(true, msg, "Önceki şarkı")
+            }
+            is LycusAction.MediaSeek -> {
+                val msg = mediaController.seekBy(action.deltaSeconds)
+                val stepLabel = if (action.deltaSeconds >= 0) "+${action.deltaSeconds} sn sar" else "${action.deltaSeconds} sn sar"
+                ExecutionResult(true, msg, stepLabel)
             }
             is LycusAction.MediaSearch -> {
                 val msg = mediaController.searchAndPlay(action.query, action.appHint)
@@ -312,6 +319,14 @@ class ActionExecutor(
             is LycusAction.RunRoutine -> {
                 val summary = onRunRoutine(action.routineKey)
                 ExecutionResult(true, summary, "Rutin: ${action.routineKey}")
+            }
+            is LycusAction.NavigateUi -> {
+                val msg = onNavigateUi(action.destination)
+                ExecutionResult(true, msg, "Sayfa: ${action.destination}", channel = TaskChannel.VERIFICATION_FEEDBACK)
+            }
+            is LycusAction.VoiceHelp -> {
+                val msg = onVoiceHelp(action.topic)
+                ExecutionResult(true, msg, "Yardım / Bilgi", channel = TaskChannel.VERIFICATION_FEEDBACK)
             }
             LycusAction.CancelOrStop -> {
                 ExecutionResult(true, "Tamam, durdurdum.", "İptal edildi")

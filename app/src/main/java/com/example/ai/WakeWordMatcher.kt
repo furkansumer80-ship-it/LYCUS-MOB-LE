@@ -6,10 +6,14 @@ import java.util.Locale
 object WakeWordMatcher {
     private val trLocale = Locale.forLanguageTag("tr-TR")
 
-    // Priority order: explicit wake phrase "Lycus, uyan" first, then "Hey Lycus", then standalone "Lycus"
+    // Priority order: explicit multi-word wake phrases first ("Lycus, sistemi başlat", "Lycus, uyan", "Sistemi başlat")
     private val wakePhrases = listOf(
+        "lycus sistemi baslat", "lykus sistemi baslat", "likus sistemi baslat", "laykus sistemi baslat",
+        "lucas sistemi baslat", "lukas sistemi baslat", "hey lycus sistemi baslat",
+        "sistemi baslat lycus", "sistemi baslat", "sistem baslat",
+        "lycus uyan artik", "hey lycus uyan",
         "lycus uyan", "lykus uyan", "likus uyan", "likis uyan", "laykus uyan", "laykis uyan",
-        "laikus uyan", "lucas uyan", "lukas uyan", "lycus uyan artik", "hey lycus uyan",
+        "laikus uyan", "lucas uyan", "lukas uyan", "lycus basla", "lykus basla", "likus basla",
         "hey lycus", "hey lykus", "hey likus", "hey likıs", "hey laykus", "hey laykıs",
         "hey laykis", "hey laikus", "hey laıkus", "hey lucas", "hey lukas", "hey lycıs",
         "ey lycus", "ey lykus", "ey laykıs", "ey laykus", "ey likus", "ey lucas",
@@ -48,14 +52,15 @@ object WakeWordMatcher {
 
         val normalized = normalize(trimmed)
         val candidates = when {
-            !preferredPhrase.isNullOrBlank() && normalize(preferredPhrase).contains("uyan") -> {
-                wakePhrases.filter { it.contains("uyan") } +
+            !preferredPhrase.isNullOrBlank() &&
+                (normalize(preferredPhrase).contains("uyan") || normalize(preferredPhrase).contains("baslat")) -> {
+                wakePhrases.filter { it.contains("uyan") || it.contains("baslat") } +
                     wakePhrases.filter { it.startsWith("hey ") } +
-                    wakePhrases.filterNot { it.contains("uyan") || it.startsWith("hey ") }
+                    wakePhrases.filterNot { it.contains("uyan") || it.contains("baslat") || it.startsWith("hey ") }
             }
             requireHeyPrefix -> {
                 wakePhrases.filter {
-                    it.contains("uyan") || it.startsWith("hey ") || it.startsWith("ey ") ||
+                    it.contains("uyan") || it.contains("baslat") || it.startsWith("hey ") || it.startsWith("ey ") ||
                         it.startsWith("selam ") || it.startsWith("merhaba ")
                 }
             }

@@ -128,4 +128,62 @@ class TurkishCommandParserTest {
         assertEquals(LycusAction.FlashlightSet(false), plan.actions[0])
         assertEquals(LycusAction.VolumeSetPercent(80), plan.actions[1])
     }
+
+    @Test
+    fun parsesAllNaturalNextTrackVariations() {
+        val phrases = listOf(
+            "Müziği ilerlet",
+            "Müziği değiştir",
+            "Sonraki şarkıya geç",
+            "Bu şarkıyı geç",
+            "Şarkıyı atla",
+            "Başka şarkı çal",
+            "Bir sonrakine geç",
+            "Şarkıyı değiştir",
+            "Sonrakini aç",
+            "Geç bunu",
+            "Sıradaki şarkı"
+        )
+        phrases.forEach { phrase ->
+            val plan = parser.parse(phrase)
+            assertEquals("Failed on: $phrase", LycusAction.MediaNext, plan.actions.firstOrNull())
+        }
+    }
+
+    @Test
+    fun distinguishesMediaSeekFromNextTrack() {
+        assertEquals(LycusAction.MediaSeek(30), parser.parse("Şarkıyı 30 saniye ilerlet").actions.first())
+        assertEquals(LycusAction.MediaSeek(30), parser.parse("otuz saniye ileri sar").actions.first())
+        assertEquals(LycusAction.MediaSeek(-15), parser.parse("15 saniye geri sar").actions.first())
+    }
+
+    @Test
+    fun parsesSpokenNumbersAndSubtleVolumeAndTimers() {
+        assertEquals(LycusAction.VolumeSetPercent(40), parser.parse("sesi yüzde kırk yap").actions.first())
+        assertEquals(LycusAction.VolumeAdjust(-1), parser.parse("sesi biraz kıs").actions.first())
+        assertEquals(LycusAction.VolumeAdjust(1), parser.parse("sesi bir tık aç").actions.first())
+        assertEquals(LycusAction.StartTimer(600, "Zamanlayıcı"), parser.parse("On dakikalık sayaç başlat.").actions.first())
+    }
+
+    @Test
+    fun parsesWakeOnlyAsDinliyorumAndVoiceNavigationAndHelp() {
+        val wakeOnly = parser.parse("Lycus, uyan.")
+        assertTrue(wakeOnly.wakeWordDetected)
+        assertEquals(LycusAction.AskClarification("Dinliyorum."), wakeOnly.actions.first())
+
+        val wakeSys = parser.parse("Sistemi başlat.")
+        assertTrue(wakeSys.wakeWordDetected)
+        assertEquals(LycusAction.AskClarification("Dinliyorum."), wakeSys.actions.first())
+
+        assertEquals(LycusAction.NavigateUi("settings"), parser.parse("ayarları aç").actions.first())
+        assertEquals(LycusAction.NavigateUi("history"), parser.parse("geçmişi göster").actions.first())
+        assertEquals(LycusAction.NavigateUi("diagnostics"), parser.parse("api ayarlarını aç").actions.first())
+        assertEquals(LycusAction.NavigateUi("home"), parser.parse("geri dön").actions.first())
+
+        assertEquals(LycusAction.VoiceHelp("capabilities"), parser.parse("neler yapabilirsin?").actions.first())
+        assertEquals(LycusAction.VoiceHelp("mic_permission"), parser.parse("mikrofon izni var mı?").actions.first())
+        assertEquals(LycusAction.VoiceHelp("connectivity"), parser.parse("bağlantı durumunu söyle").actions.first())
+        assertEquals(LycusAction.VoiceHelp("why"), parser.parse("neden?").actions.first())
+        assertEquals(LycusAction.VoiceHelp("repeat"), parser.parse("son komutu tekrar et").actions.first())
+    }
 }

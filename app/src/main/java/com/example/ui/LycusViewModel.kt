@@ -40,6 +40,9 @@ import com.example.domain.ChannelState
 import com.example.domain.ConnectionTestResult
 import com.example.domain.ConnectionTestStatus
 import com.example.domain.ContactMatch
+import com.example.domain.ConversationContext
+import com.example.domain.ConversationMode
+import com.example.domain.DeviceActivationState
 import com.example.domain.IntentCategory
 import com.example.domain.ListeningMode
 import com.example.domain.LycusAction
@@ -58,6 +61,8 @@ import com.example.domain.VoiceTurn
 import com.example.domain.WakeWordState
 import com.example.platform.ActionExecutor
 import com.example.platform.DeviceController
+import com.example.platform.DeviceStateMonitor
+import com.example.platform.LockScreenCommandPolicy
 import com.example.platform.MediaController
 import com.example.platform.PermissionItemStatus
 import com.example.platform.PermissionManager
@@ -71,9 +76,12 @@ import com.example.voice.VoiceOption
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -99,6 +107,7 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
     val mediaController = MediaController(context)
     val deviceController = DeviceController(context)
     val permissionManager = PermissionManager(context)
+    val deviceStateMonitor = DeviceStateMonitor(context)
 
     private val _assistantState = MutableStateFlow(AssistantState.IDLE)
     val assistantState: StateFlow<AssistantState> = _assistantState.asStateFlow()
@@ -166,9 +175,22 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
+    private val _activationState = MutableStateFlow(DeviceActivationState.UNLOCKED_VISIBLE)
+    val activationState: StateFlow<DeviceActivationState> = _activationState.asStateFlow()
+
+    private val _isDefaultAssistant = MutableStateFlow(deviceStateMonitor.isDefaultAssistant())
+    val isDefaultAssistant: StateFlow<Boolean> = _isDefaultAssistant.asStateFlow()
+
+    private val _pendingUnlockPrompt = MutableStateFlow<String?>(null)
+    val pendingUnlockPrompt: StateFlow<String?> = _pendingUnlockPrompt.asStateFlow()
+
+    private val _navigationEvent = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val navigationEvent: SharedFlow<String> = _navigationEvent.asSharedFlow()
+
     val isTorchOn: StateFlow<Boolean> = deviceController.isTorchOn
     val networkStatus: StateFlow<NetworkStatus> = connectivityMonitor.status
     val diagnosticEvents: StateFlow<List<DiagnosticEvent>> = DiagnosticLogger.events
+    val wakeServiceStatus: StateFlow<String> = LycusVoiceService.lastServiceStatus
 
     val settings: StateFlow<LycusSettings> = settingsRepo.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, LycusSettings())
@@ -199,6 +221,12 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
     private var explicitStopInLastRun = false
     private var lastSubmittedText = ""
     private var lastSubmittedAtMs = 0L
+    private var appInForeground = true
+    private var conversationContext = ConversationContext()
+    private var pendingUnlockRawText: String? = null
+    private var pendingUnlockActions: List<LycusAction> = emptyList()
+    private var openFollowUpAfterTts = false
+    private var followUpTurnsRemaining = 0
 
     val ttsManager = TtsManager(context) {
         viewModelScope.launch {
@@ -206,6 +234,18 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
             wakeStateMachine.onSpeakingFinished(rearm = wakeLoopActive && !_micManuallyDisabled.value)
             _wakeWordState.value = wakeStateMachine.state
 
+            val shouldOpenFollowUp = openFollowUpAfterTts &&
+                !_micManuallyDisabled.value &&
+                permissionManager.hasMicrophonePermission() &&
+                !explicitStopInLastRun
+            openFollowUpAfterTts = false
+
+            if (shouldOpenFollowUp) {
+                startSpeechSession(isWakeLoop = false)
+                return@launch
+            }
+
+            LycusVoiceService.setMainSessionActive(false, context)
             mediaController.releaseVoiceFocus(
                 explicitStopRequested = explicitStopInLastRun,
                 shouldAutoResume = settings.value.autoResumeMusic
@@ -267,25 +307,161 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
         onAddReminder = { title, timeHint -> db.reminderDao().insert(ReminderEntity(title = title, timeHint = timeHint)) },
         onStartInAppTimer = { secs, label -> startTimer(secs, label) },
         onRunRoutine = { key -> executeRoutine(key) },
-        defaultCityProvider = { settings.value.defaultCity }
+        defaultCityProvider = { settings.value.defaultCity },
+        onNavigateUi = { dest -> handleVoiceNavigation(dest) },
+        onVoiceHelp = { topic -> buildVoiceHelpMessage(topic) }
     )
 
     init {
         connectivityMonitor.start()
         refreshIntegrations()
+        refreshActivationState()
         viewModelScope.launch {
             LycusDatabase.seedBuiltInRoutinesIfEmpty(db)
             settingsRepo.settingsFlow.collect { cfg ->
                 DiagnosticLogger.enabled = cfg.diagnosticLoggingEnabled
                 ttsManager.updateConfig(cfg.languageCode, cfg.speechRate, cfg.selectedVoiceName)
+                refreshActivationState()
+            }
+        }
+        viewModelScope.launch {
+            LycusVoiceService.wakeEvents.collect { ev ->
+                handleWakeActivation(
+                    wakePhrase = ev.wakePhrase,
+                    pendingCommand = ev.pendingCommand,
+                    isLocked = ev.isLockedAtTrigger
+                )
             }
         }
         viewModelScope.launch {
             while (true) {
                 _musicStatus.value = mediaController.getMusicStatus()
                 _batteryStatus.value = deviceController.getBatteryStatus()
+                refreshActivationState()
                 delay(4000)
             }
+        }
+    }
+
+    fun onAppForegroundChanged(inForeground: Boolean) {
+        appInForeground = inForeground
+        refreshActivationState()
+    }
+
+    fun refreshActivationState() {
+        _isDefaultAssistant.value = deviceStateMonitor.isDefaultAssistant()
+        if (pendingUnlockActions.isNotEmpty() && deviceStateMonitor.isDeviceLocked()) {
+            _activationState.value = DeviceActivationState.AUTHENTICATION_REQUIRED
+            return
+        }
+        val state = deviceStateMonitor.computeActivationState(
+            appInForeground = appInForeground,
+            hasMicPermission = permissionManager.hasMicrophonePermission(),
+            wakeEnabled = settings.value.wakeWordEnabled && (LycusVoiceService.isRunning || wakeLoopActive)
+        )
+        _activationState.value = state
+    }
+
+    fun handleWakeActivation(
+        wakePhrase: String,
+        pendingCommand: String = "",
+        isLocked: Boolean = deviceStateMonitor.isDeviceLocked()
+    ) {
+        if (_micManuallyDisabled.value) return
+        if (!permissionManager.hasMicrophonePermission()) {
+            _activationState.value = DeviceActivationState.PERMISSION_UNAVAILABLE
+            _assistantReply.value = "Sesle aktivasyon için mikrofon izni gerekli."
+            return
+        }
+        if (isLocked && !settings.value.lockScreenVoiceEnabled) {
+            DiagnosticLogger.log("WAKE", "Kilit ekranında sesli kullanım kapalı; aktivasyon yoksayıldı.", LogSeverity.INFO)
+            return
+        }
+
+        LycusVoiceService.setMainSessionActive(true, context)
+        wakeStateMachine.onProcessingStarted()
+        _wakeWordState.value = wakeStateMachine.state
+        refreshActivationState()
+
+        if (pendingCommand.isNotBlank()) {
+            processCommandText(pendingCommand)
+        } else {
+            openFollowUpAfterTts = true
+            followUpTurnsRemaining = when (settings.value.conversationMode) {
+                ConversationMode.SINGLE_COMMAND -> 0
+                ConversationMode.FOLLOW_UP_LISTENING -> 1
+                ConversationMode.CONTINUOUS_SESSION -> 12
+            }
+            respondAndSpeak("Dinliyorum.", listOf(ActionStepLog("Uyandırma", wakePhrase, true)), usedCloud = false)
+        }
+    }
+
+    fun onDeviceUnlockedConfirmed() {
+        val raw = pendingUnlockRawText
+        val actions = pendingUnlockActions
+        pendingUnlockRawText = null
+        pendingUnlockActions = emptyList()
+        _pendingUnlockPrompt.value = null
+        refreshActivationState()
+
+        if (deviceStateMonitor.isDeviceLocked()) {
+            _statusMessage.value = LockScreenCommandPolicy.UNLOCK_REQUIRED_MESSAGE_TR
+            return
+        }
+        if (actions.isNotEmpty() && raw != null) {
+            viewModelScope.launch {
+                executeActionsSequentially(raw, actions)
+            }
+        }
+    }
+
+    fun dismissPendingUnlock() {
+        pendingUnlockRawText = null
+        pendingUnlockActions = emptyList()
+        _pendingUnlockPrompt.value = null
+        refreshActivationState()
+        _assistantReply.value = "Kilit açma gerektiren işlem iptal edildi."
+    }
+
+    private fun handleVoiceNavigation(dest: String): String {
+        _navigationEvent.tryEmit(dest)
+        return when (dest) {
+            "settings" -> "Ayarlar açılıyor."
+            "history" -> "Komut geçmişi gösteriliyor."
+            "diagnostics" -> "Tanılama ve test ekranı açılıyor."
+            "integrations" -> "Entegrasyon ekranı açılıyor."
+            "tools" -> "Araçlar açılıyor."
+            else -> "Ana ekrana dönülüyor."
+        }
+    }
+
+    private fun buildVoiceHelpMessage(topic: String?): String {
+        return when (topic) {
+            "mic_permission" -> if (permissionManager.hasMicrophonePermission()) {
+                "Mikrofon izni açık ve kullanıma hazır."
+            } else {
+                "Mikrofon izni verilmemiş. Ayarlar'dan izin verebilirsiniz."
+            }
+            "connectivity" -> {
+                val net = connectivityMonitor.queryCurrentStatus()
+                if (net.isInternetUsable) "İnternet bağlantısı aktif (${net.transportLabelTr})."
+                else "Şu anda çevrimdışısınız. Temel cihaz komutları yerel olarak çalışır."
+            }
+            "why" -> {
+                _lastError.value?.let { "${it.userMessageTr} ${it.recoveryHintTr.orEmpty()}" }
+                    ?: conversationContext.lastErrorSummary
+                    ?: "Son işlemde herhangi bir hata kaydedilmedi."
+            }
+            "repeat" -> {
+                val prev = conversationContext.lastCommandText
+                if (!prev.isNullOrBlank()) {
+                    viewModelScope.launch { processCommandText(prev) }
+                    "Son komut tekrarlanıyor: $prev"
+                } else {
+                    "Tekrarlanacak bir önceki komut bulunamadı."
+                }
+            }
+            else -> "Müzik kontrolü, el feneri, saat, pil, alarm, sayaç, not, alışveriş listesi, uygulama açma ve Gemini ile sohbet edebilirim."
         }
     }
 
@@ -293,6 +469,7 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
         _permissionStatuses.value = permissionManager.getAllStatuses()
         _musicStatus.value = mediaController.getMusicStatus()
         _batteryStatus.value = deviceController.getBatteryStatus()
+        refreshActivationState()
         refreshIntegrations()
     }
 
@@ -351,13 +528,15 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
         consecutiveWakeRecoveries = 0
         wakeStateMachine.arm(true)
         _wakeWordState.value = wakeStateMachine.state
-        LycusVoiceService.start(context)
-        startSpeechSession(isWakeLoop = true)
+        LycusVoiceService.start(context, allowLockScreen = settings.value.lockScreenVoiceEnabled)
+        refreshActivationState()
         _statusMessage.value = "Ön plan uyandırma dinleme modu aktif ('${settings.value.wakeWordPhrase}')."
     }
 
     fun stopAllVoiceActivity() {
         wakeLoopActive = false
+        openFollowUpAfterTts = false
+        followUpTurnsRemaining = 0
         consecutiveWakeRecoveries = 0
         wakeStateMachine.arm(false)
         _wakeWordState.value = wakeStateMachine.state
@@ -365,10 +544,12 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
         speechManager.cancel()
         ttsManager.stop()
         speechManager.setTtsSpeaking(false)
+        LycusVoiceService.setMainSessionActive(false, context)
         if (LycusVoiceService.isRunning) {
             LycusVoiceService.stop(context)
         }
         mediaController.releaseVoiceFocus(false, false)
+        refreshActivationState()
         _assistantState.value = if (_micManuallyDisabled.value) AssistantState.MIC_DISABLED else AssistantState.IDLE
         _visualState.value = if (_micManuallyDisabled.value) LycusVisualState.MIC_DISABLED else LycusVisualState.IDLE
     }
@@ -394,6 +575,7 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startSpeechSession(isWakeLoop: Boolean) {
+        LycusVoiceService.setMainSessionActive(!isWakeLoop, context)
         if (settings.value.duckMusicDuringVoice) {
             mediaController.requestDuckingForVoice()
         }
@@ -474,7 +656,13 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
             if (match.remainingCommand.isBlank()) {
-                respondAndSpeak("Buyurun, sizi dinliyorum.", emptyList(), usedCloud = false)
+                openFollowUpAfterTts = true
+                followUpTurnsRemaining = when (settings.value.conversationMode) {
+                    ConversationMode.SINGLE_COMMAND -> 0
+                    ConversationMode.FOLLOW_UP_LISTENING -> 1
+                    ConversationMode.CONTINUOUS_SESSION -> 12
+                }
+                respondAndSpeak("Dinliyorum.", emptyList(), usedCloud = false)
                 return
             }
         }
@@ -574,33 +762,61 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
             explicitStopInLastRun = false
 
             try {
-                // Respect lock-screen privacy guard
-                val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-                val isLocked = km?.isKeyguardLocked == true
-                if (isLocked && settings.value.lockScreenPrivacyGuard) {
-                    val norm = WakeWordMatcher.normalize(rawText)
-                    if (norm.contains("not") || norm.contains("liste") || norm.contains("mesaj") || norm.contains("ara")) {
-                        updateChannel(TaskChannel.VERIFICATION_FEEDBACK, TaskStatus.AWAITING_PERMISSION, "Kilitli")
-                        respondAndSpeak(
-                            "Cihaz kilitliyken kişisel verileri korumak için bu bilgiyi sesli okuyamıyorum. Lütfen kilidi açın.",
-                            listOf(ActionStepLog("Gizlilik Koruması", "Ekran kilitli", false)),
-                            usedCloud = false
-                        )
-                        return@launch
-                    }
-                }
-
                 val customAliases = db.shortcutDao().getAllOnce().associate { it.aliasPhrase to it.targetCommand }
-                val plan = parser.parse(rawText, customAliases)
+                val plan = parser.parseWithContext(rawText, conversationContext, customAliases)
                 _activeTask.value = _activeTask.value?.copy(intentCategory = plan.intentCategory)
                 updateChannel(TaskChannel.COMMAND_INTERPRETATION, TaskStatus.COMPLETED, plan.intentCategory.labelTr)
                 updateChannel(TaskChannel.TASK_PLANNING, TaskStatus.COMPLETED, if (plan.actions.isNotEmpty()) "${plan.actions.size} adım" else "AI yönlendirme")
 
                 if (plan.actions.contains(LycusAction.CancelOrStop)) {
+                    conversationContext = conversationContext.copy(pendingClarification = null, updatedAtMs = System.currentTimeMillis())
+                    openFollowUpAfterTts = false
+                    followUpTurnsRemaining = 0
                     stopAllVoiceActivity()
-                    _assistantReply.value = "Tamam, iptal ettim."
+                    _assistantReply.value = "Tamam, beklemedeyim."
                     _lastSteps.value = listOf(ActionStepLog("İptal", "İşlem durduruldu", true))
-                    recordHistory(rawText, "Tamam, iptal ettim.", "İptal", true, false)
+                    recordHistory(rawText, "Tamam, beklemedeyim.", "İptal", true, false)
+                    return@launch
+                }
+
+                // Store pending clarification if parser asked a follow-up question
+                val inferredClarification = parser.inferPendingClarification(plan)
+                if (inferredClarification != null) {
+                    conversationContext = conversationContext.copy(
+                        pendingClarification = inferredClarification,
+                        updatedAtMs = System.currentTimeMillis()
+                    )
+                    openFollowUpAfterTts = true
+                } else {
+                    conversationContext = conversationContext.copy(
+                        pendingClarification = null,
+                        lastCommandText = rawText,
+                        lastIntentCategory = plan.intentCategory,
+                        updatedAtMs = System.currentTimeMillis()
+                    )
+                }
+
+                if (plan.wakeWordDetected && plan.commandText.isBlank()) {
+                    openFollowUpAfterTts = true
+                    followUpTurnsRemaining = when (settings.value.conversationMode) {
+                        ConversationMode.SINGLE_COMMAND -> 0
+                        ConversationMode.FOLLOW_UP_LISTENING -> 1
+                        ConversationMode.CONTINUOUS_SESSION -> 12
+                    }
+                    respondAndSpeak("Dinliyorum.", listOf(ActionStepLog("Uyandırma", "Aktif", true)), usedCloud = false)
+                    return@launch
+                }
+
+                // Section 39.4 — check lock screen policy before routing to Cloud AI for sensitive/general queries
+                if (plan.needsCloudAi && deviceStateMonitor.isDeviceLocked()) {
+                    _pendingUnlockPrompt.value = rawText
+                    _activationState.value = DeviceActivationState.AUTHENTICATION_REQUIRED
+                    updateChannel(TaskChannel.VERIFICATION_FEEDBACK, TaskStatus.AWAITING_PERMISSION, "Kilitli")
+                    respondAndSpeak(
+                        LockScreenCommandPolicy.UNLOCK_REQUIRED_MESSAGE_TR,
+                        listOf(ActionStepLog("Kilit Koruması", "Kimlik doğrulama gerekli", false)),
+                        usedCloud = false
+                    )
                     return@launch
                 }
 
@@ -703,9 +919,49 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
         var allSuccess = true
 
         for ((idx, action) in actions.withIndex()) {
+            // Section 39.5 — recheck lock state IMMEDIATELY before every action!
+            if (deviceStateMonitor.isDeviceLocked()) {
+                val allowed = LockScreenCommandPolicy.isAllowedWhileLocked(
+                    action = action,
+                    lockScreenCommandsEnabled = settings.value.lockScreenCommandsEnabled && settings.value.lockScreenPrivacyGuard
+                )
+                if (!allowed) {
+                    pendingUnlockRawText = rawText
+                    pendingUnlockActions = actions.drop(idx)
+                    _pendingUnlockPrompt.value = rawText
+                    _activationState.value = DeviceActivationState.AUTHENTICATION_REQUIRED
+                    steps.add(ActionStepLog("Kilit Koruması", LockScreenCommandPolicy.UNLOCK_REQUIRED_MESSAGE_TR, false))
+                    updateChannel(TaskChannel.VERIFICATION_FEEDBACK, TaskStatus.AWAITING_PERMISSION, "Kilitli")
+                    finishActiveTask(TaskStatus.AWAITING_PERMISSION)
+                    respondAndSpeak(LockScreenCommandPolicy.UNLOCK_REQUIRED_MESSAGE_TR, steps, usedCloud)
+                    recordHistory(rawText, LockScreenCommandPolicy.UNLOCK_REQUIRED_MESSAGE_TR, "Kilit açma gerekli", false, usedCloud)
+                    return
+                }
+            }
+
             val stepStart = System.currentTimeMillis()
             val result = actionExecutor.execute(action, bypassConfirmation = false)
             val elapsed = (System.currentTimeMillis() - stepStart).coerceAtLeast(1L)
+
+            // Update conversation context for natural follow-up commands ("oraya şunu yaz", "hayır kapat", "geri al")
+            if (result.success) {
+                val openedApp = when (action) {
+                    is LycusAction.OpenApp -> action.targetName
+                    is LycusAction.OpenAppWithText -> action.appName
+                    else -> conversationContext.lastAppOpened
+                }
+                conversationContext = conversationContext.copy(
+                    lastAppOpened = openedApp,
+                    lastAction = action,
+                    lastAiReply = result.spokenMessage,
+                    updatedAtMs = System.currentTimeMillis()
+                )
+            } else {
+                conversationContext = conversationContext.copy(
+                    lastErrorSummary = result.spokenMessage,
+                    updatedAtMs = System.currentTimeMillis()
+                )
+            }
 
             steps.add(ActionStepLog(result.stepTitle, result.spokenMessage, result.success))
             stepDetails.add(
@@ -758,6 +1014,16 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
         val summary = steps.joinToString(" • ") { it.title }
         recordHistory(rawText, combined, summary, allSuccess, usedCloud)
         refreshDeviceAndPermissions()
+
+        // Follow-up conversation mode: automatically listen for next command if turns remain
+        if (!openFollowUpAfterTts && followUpTurnsRemaining > 0 && !explicitStopInLastRun &&
+            actions.none { it is LycusAction.CancelOrStop || it is LycusAction.OpenApp || it is LycusAction.OpenAppWithText } &&
+            _pendingConfirmation.value == null && pendingUnlockActions.isEmpty()
+        ) {
+            followUpTurnsRemaining--
+            openFollowUpAfterTts = settings.value.conversationMode != ConversationMode.SINGLE_COMMAND
+        }
+
         respondAndSpeak(combined, steps, usedCloud)
     }
 
@@ -1046,6 +1312,11 @@ class LycusViewModel(application: Application) : AndroidViewModel(application) {
             if (updated.listeningMode != ListeningMode.WAKE_WORD_FOREGROUND && wakeLoopActive) {
                 stopAllVoiceActivity()
             }
+            // Immediately disable lock-screen listening when the user turns it off (Section 39.6)
+            if (!updated.lockScreenVoiceEnabled && LycusVoiceService.isRunning) {
+                LycusVoiceService.start(context, allowLockScreen = false)
+            }
+            refreshActivationState()
         }
     }
 

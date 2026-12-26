@@ -1,0 +1,3340 @@
+# LYCUS — HANDS-FREE ANDROID VOICE CONTROL
+## Phase 3 — Voice Reliability, Intelligent Command Understanding, and Complete Hands-Free Interaction
+
+# PROJECT MISSION
+
+You are the principal Android engineer and technical lead responsible for the existing Lycus application.
+
+Act as a professional mobile engineering team with expertise in Android architecture, conversational interfaces, speech recognition, natural language understanding, application integrations, motion design, and software reliability.
+
+Lycus is my personal Android voice assistant.
+
+The application already exists and can open installed applications. Previous development also introduced a futuristic interface and a six-line animated identity.
+
+I need you to substantially improve the actual application.
+
+My primary objective is to control my Android phone using my voice without having to touch the screen during normal supported interactions.
+
+I want to say
+
+"Lycus, uyan."
+
+And have Lycus become active, show its interface when Android permits it, and immediately say
+
+"Dinliyorum."
+
+Then I should be able to speak naturally and have Lycus understand and execute my request.
+
+I should not have to memorize exact command phrases.
+
+I should be able to say different versions of the same request and receive the same appropriate result.
+
+For example
+
+"Müziği ilerlet."
+
+"Müziği değiştir."
+
+"Sonraki şarkıyı aç."
+
+"Başka şarkıya geç."
+
+"Bu şarkıyı geç."
+
+"Bir sonrakine geç."
+
+When the context is active music playback, these should normally resolve to the next-track action.
+
+I also need normal AI conversation to work reliably.
+
+Currently, speech recognition sometimes reports that it could not understand my speech, and normal conversations sometimes display
+
+"Yapay zekâ bağlantısında sorun oluştu."
+
+The application also frequently opens an external app without completing the requested operation inside it.
+
+Investigate and fix these problems in the existing codebase.
+
+This is an implementation request.
+
+Inspect the project, reproduce problems where possible, identify root causes, implement fixes, run tests, repair build failures, and deliver a real updated APK whenever your environment supports it.
+
+Preserve existing working features and user data.
+
+Do not stop after writing a plan.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+01 — THE MOST IMPORTANT PRODUCT REQUIREMENT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Design Lycus around hands-free interaction.
+
+Normal supported workflows should minimize the need for touching the screen.
+
+The user should be able to
+
+- Activate Lycus by speaking when a supported listening mode is enabled.
+- Speak a command immediately after activation.
+- Give follow-up commands.
+- Ask ordinary questions.
+- Continue a conversation.
+- Correct a misunderstood command.
+- Cancel the current operation.
+- Stop a spoken response where supported.
+- Control music.
+- Adjust supported phone settings.
+- Open applications.
+- Perform supported actions inside applications.
+- Prepare text.
+- Create message drafts.
+- Set alarms and timers.
+- Create notes.
+- Run predefined routines.
+- Ask for the result of a previous action.
+- Receive spoken feedback.
+
+Provide voice alternatives for ordinary app controls where practical.
+
+Examples
+
+"Lycus, ayarları aç."
+
+"Lycus, sesi kapat."
+
+"Lycus, konuşmayı durdur."
+
+"Lycus, dinlemeyi kapat."
+
+"Lycus, geçmişi göster."
+
+"Lycus, son komutu tekrar et."
+
+"Lycus, geri dön."
+
+"Lycus, çalışma modunu başlat."
+
+Do not force the user to navigate through Lycus settings for ordinary actions that can be performed safely through a supported voice command.
+
+Initial Android permission grants, account setup, device authentication, and other system-required confirmations may still require user interaction.
+
+Explain these limitations clearly during setup.
+
+Once the necessary permissions and configurations are in place, make supported everyday interactions as hands-free as possible.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+02 — INSPECT THE ACTUAL PROJECT FIRST
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Before changing code, inspect the complete existing repository.
+
+Identify
+
+- Android application ID.
+- Current application version.
+- Kotlin and Java source files.
+- Gradle Wrapper configuration.
+- Android Gradle Plugin version.
+- Kotlin version.
+- compileSdk.
+- targetSdk.
+- minSdk.
+- AndroidManifest.xml.
+- Existing activities.
+- Existing services.
+- Existing voice recognition code.
+- Existing wake-word implementation.
+- Existing text-to-speech implementation.
+- Existing AI provider integration.
+- Existing networking code.
+- Existing command parser.
+- Existing application launcher.
+- Existing app integration mechanisms.
+- Existing media control implementation.
+- Existing messaging implementation.
+- Existing UI state model.
+- Existing six-line animation.
+- Existing permission management.
+- Existing storage and conversation history.
+- Existing automated tests.
+- Existing build artifacts.
+
+Determine which features actually work.
+
+Identify incomplete implementations and placeholders.
+
+Inspect available logs, exception traces, build output, and test results.
+
+Do not assume the reported symptoms have a single cause.
+
+Create an internal investigation checklist.
+
+Prioritize issues in this order
+
+1. Voice activation and recognition.
+2. Normal AI conversation.
+3. Hands-free command execution.
+4. Turkish command understanding.
+5. Application-specific actions.
+6. Messaging reliability.
+7. UI state consistency.
+8. Additional regressions and performance problems.
+
+Make targeted architectural changes where needed.
+
+Do not rewrite the entire application without a concrete technical reason.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+03 — VOICE ACTIVATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Voice activation is a core requirement.
+
+Primary activation phrases
+
+"Lycus, uyan."
+
+"Lycus, sistemi başlat."
+
+"Lycus, başla."
+
+"Hey Lycus."
+
+"Sistemi başlat."
+
+Support reasonable Turkish pronunciation variations where the selected wake-word technology can reliably recognize them.
+
+The user may pronounce Lycus differently depending on accent.
+
+Provide a configurable pronunciation or wake-phrase strategy if supported.
+
+Desired interaction
+
+User
+
+"Lycus, uyan."
+
+Lycus
+
+"Dinliyorum."
+
+The interface transitions into its listening state.
+
+The six animated lines react to the actual activation event.
+
+The user then speaks a command.
+
+Lycus executes the supported action.
+
+Lycus reports the result.
+
+The system returns to its configured standby state.
+
+Support a single continuous utterance where technically possible.
+
+Example
+
+"Lycus, uyan, müziği durdur."
+
+The system should understand both the activation phrase and the command.
+
+Do not discard the command following the wake phrase.
+
+Handle these activation situations separately
+
+A. Lycus is visible.
+
+B. Lycus is backgrounded while an authorized listening mode is active.
+
+C. Another application is visible.
+
+D. The screen is off.
+
+E. The device is locked.
+
+F. Lycus has been force-stopped.
+
+G. No microphone permission has been granted.
+
+H. No wake-word engine has been configured.
+
+I. The operating system has restricted background execution.
+
+For every situation, determine what Android actually permits.
+
+Implement the best supported behavior.
+
+Do not claim that a completely stopped application can always hear a wake phrase.
+
+Do not claim that speaking "Sistemi başlat" can launch Lycus from a state in which no supported listener or system assistant integration is active.
+
+Evaluate Android's supported digital assistant integration.
+
+Where appropriate, investigate
+
+- VoiceInteractionService.
+- VoiceInteractionSessionService.
+- VoiceInteractionSession.
+- Supported assistant role configuration.
+- System assistant activation entry points.
+- Microphone foreground services.
+- Background activity launch restrictions.
+- Device-specific assistant behavior.
+
+Verify current official Android documentation before implementation.
+
+Distinguish between
+
+- User-selected default assistant capabilities.
+- An app-managed wake-word engine.
+- A visible push-to-talk interface.
+- A notification-based activation fallback.
+
+Make the actual availability of each mode visible in settings.
+
+If direct automatic interface presentation is unavailable, provide the most useful supported alternative.
+
+Do not use hidden microphone access or attempt to bypass system restrictions.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+04 — HANDS-FREE CONVERSATION LOOP
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Implement an efficient voice interaction loop.
+
+Desired sequence
+
+1. The user activates Lycus.
+2. Lycus confirms activation.
+3. Lycus listens.
+4. The user speaks.
+5. Speech recognition produces text.
+6. Lycus interprets the text.
+7. Lycus determines whether the request is a command or conversation.
+8. Lycus performs the supported operation or requests an AI response.
+9. Lycus speaks the result.
+10. Lycus waits for a follow-up command when the interaction mode allows it.
+11. Lycus returns to standby after a configurable timeout.
+
+Support follow-up dialogue.
+
+Example
+
+User
+
+"Lycus, müziği aç."
+
+Lycus
+
+"Müziği başlattım."
+
+User
+
+"Biraz sesini kıs."
+
+Lycus
+
+"Sesi azalttım."
+
+User
+
+"Şimdi sonraki şarkıya geç."
+
+Lycus
+
+"Sonraki şarkıya geçildi."
+
+The user should not need to repeat Lycus before every command during an active conversation session.
+
+Add configurable conversation follow-up behavior.
+
+Suggested options
+
+- Single-command mode.
+- Follow-up listening mode.
+- Continuous interaction during an explicitly enabled session.
+- Wake-word standby mode.
+- Push-to-talk mode.
+
+Do not implement continuous recognition by repeatedly starting Android SpeechRecognizer in an uncontrolled loop.
+
+Choose a technology appropriate for each mode.
+
+Implement clear timeouts.
+
+Provide a voice command to end the current interaction.
+
+Examples
+
+"Dinlemeyi bırak."
+
+"Lycus, sus."
+
+"Tamam, kapat."
+
+"Beklemeye geç."
+
+"İptal."
+
+When a stop command is recognized, cancel pending work where possible.
+
+Do not start new action steps after cancellation.
+
+If a response is already being spoken, support interruption where the chosen audio architecture permits it.
+
+Keep a visible manual stop control as a reliable fallback.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+05 — FIX SPEECH RECOGNITION FAILURES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The application sometimes displays errors equivalent to
+
+"Ses tanınamadı."
+
+"Ses algılanamadı."
+
+"Konuşma anlaşılamadı."
+
+Investigate the actual causes.
+
+Inspect
+
+- SpeechRecognizer creation.
+- RecognitionListener registration.
+- Recognition intent configuration.
+- Runtime microphone permission.
+- Recognition service availability.
+- Turkish language configuration.
+- Recognition service network requirements.
+- Audio routing.
+- Microphone contention.
+- Duplicate recognition requests.
+- Recognition timeouts.
+- Recognition session cleanup.
+- Recognition callbacks.
+- TTS interaction.
+- Wake-word engine interaction.
+- Bluetooth headset routing.
+- Foreground service lifecycle.
+- Activity lifecycle.
+- Process recreation.
+- Device-specific restrictions.
+
+Verify Android API behavior against official documentation.
+
+Ensure only one component owns the microphone capture session at a time unless the selected architecture explicitly supports shared audio processing.
+
+Prevent duplicate startListening calls.
+
+Handle relevant SpeechRecognizer errors explicitly.
+
+Examples include
+
+ERROR_AUDIO
+
+ERROR_CLIENT
+
+ERROR_INSUFFICIENT_PERMISSIONS
+
+ERROR_NETWORK
+
+ERROR_NETWORK_TIMEOUT
+
+ERROR_NO_MATCH
+
+ERROR_RECOGNIZER_BUSY
+
+ERROR_SERVER
+
+ERROR_SPEECH_TIMEOUT
+
+Handle additional error codes supported by the project's Android SDK level.
+
+Do not treat every speech error as an internet failure.
+
+Distinguish between
+
+- No speech detected.
+- Speech detected but not understood.
+- Microphone unavailable.
+- Permission denied.
+- Recognition service unavailable.
+- Network unavailable.
+- Recognition server timeout.
+- Recognizer busy.
+- Recognition cancelled.
+- Language unavailable.
+- Unexpected internal failure.
+
+Use clear Turkish feedback.
+
+Examples
+
+"Sesini duyamadım. Tekrar söyleyebilirsin."
+
+"Söylediğini tam anlayamadım."
+
+"Mikrofon izni gerekiyor."
+
+"Ses tanıma hizmeti şu anda kullanılamıyor."
+
+"Ses tanıma bağlantısı zaman aşımına uğradı."
+
+"Türkçe ses tanıma bu cihazda henüz yapılandırılmamış."
+
+Avoid unnecessarily speaking a long error message every time there is a brief pause.
+
+Use bounded recovery for transient errors.
+
+Do not retry permanent failures indefinitely.
+
+Release recognition resources when no longer needed.
+
+Ignore stale callbacks from previous recognition sessions.
+
+Implement a lifecycle-aware voice state machine.
+
+Suggested states
+
+Disabled
+
+Standby
+
+WakeWordArmed
+
+WakeDetected
+
+PreparingMicrophone
+
+Listening
+
+Recognizing
+
+Processing
+
+Speaking
+
+FollowUpListening
+
+Recovering
+
+PermissionRequired
+
+Unavailable
+
+Cancelled
+
+Error
+
+The UI must reflect the actual state.
+
+Never show "Listening" when the microphone is not active.
+
+Never show a permanently active microphone animation after recognition has stopped.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+06 — TURKISH SPEECH QUALITY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Turkish is the primary language.
+
+Optimize the experience for natural Turkish speech.
+
+Support
+
+- Turkish locale selection.
+- Turkish text-to-speech.
+- Turkish characters.
+- Common colloquial expressions.
+- Spoken numbers.
+- Informal command forms.
+- App names pronounced in Turkish.
+- English application names within Turkish sentences.
+- Common speech recognition substitutions.
+- Short commands.
+- Long conversational requests.
+- Pauses within sentences.
+- Multi-part requests.
+
+Handle these characters correctly
+
+Ç ç
+
+Ğ ğ
+
+İ i
+
+I ı
+
+Ö ö
+
+Ş ş
+
+Ü ü
+
+Use locale-aware normalization where appropriate.
+
+Avoid corrupting the user's original dictated content.
+
+For command matching, maintain normalized representations separately from original text.
+
+For example
+
+Original content
+
+"İstanbul'daki çalışma planımı yaz."
+
+The stored or transmitted text should retain its correct Turkish spelling.
+
+The command parser may use a normalized representation for matching.
+
+Do not indiscriminately replace Turkish characters in dictated messages.
+
+Support spoken values.
+
+Examples
+
+"Sesi yüzde kırk yap."
+
+"Sesi kırk yap."
+
+"Sesi 40'a getir."
+
+"Ses seviyesini yüzde kırka ayarla."
+
+These should resolve to an appropriate normalized volume request when context makes the unit clear.
+
+Handle ambiguous numbers carefully.
+
+Example
+
+"Yediye alarm kur."
+
+If morning versus evening is unclear, ask a concise clarification.
+
+Do not invent the missing information.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+07 — COMMAND UNDERSTANDING MUST BE MUCH BETTER
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The current command interpretation is too literal.
+
+I want Lycus to understand the meaning of a request.
+
+Do not build the system around one exact phrase per action.
+
+Implement an extensible semantic command layer.
+
+Separate
+
+- Speech transcription.
+- Text normalization.
+- Intent detection.
+- Entity extraction.
+- Context resolution.
+- Capability matching.
+- Action validation.
+- Execution.
+- Result verification.
+- User feedback.
+
+Create a typed intent model.
+
+Suggested intent categories
+
+ConversationIntent
+
+LaunchAppIntent
+
+AppSearchIntent
+
+PrepareTextIntent
+
+OpenAppScreenIntent
+
+MediaPlayIntent
+
+MediaPauseIntent
+
+MediaNextIntent
+
+MediaPreviousIntent
+
+MediaVolumeIntent
+
+DeviceSettingIntent
+
+FlashlightIntent
+
+AlarmIntent
+
+TimerIntent
+
+ReminderIntent
+
+NoteIntent
+
+MessageDraftIntent
+
+NavigationIntent
+
+RoutineIntent
+
+CancelIntent
+
+ClarificationIntent
+
+UnknownIntent
+
+Represent each supported action using typed parameters.
+
+Examples
+
+MediaNextIntent
+
+MediaVolumeIntent(level = 40)
+
+LaunchAppIntent(app = "YouTube")
+
+AppSearchIntent(app = "YouTube", query = "Kotlin dersleri")
+
+PrepareTextIntent(app = "Gemini", text = "...")
+
+Do not use raw model-generated strings as executable actions.
+
+Validate each requested action against the actual capabilities available on the device.
+
+Build a capability registry.
+
+The registry should describe
+
+- Supported intent.
+- Required parameters.
+- Accepted parameter types.
+- Common Turkish expressions.
+- Required permissions.
+- Supported Android versions.
+- Confirmation requirements.
+- Execution mechanism.
+- Verification mechanism.
+- Unsupported behavior.
+- Fallback options.
+
+Use a compositional approach.
+
+The system should understand combinations of
+
+- Action.
+- Target.
+- Object.
+- Value.
+- Direction.
+- Time.
+- Application.
+- Content.
+- Context.
+
+This is necessary because no finite list can contain every possible sentence I might say.
+
+Combine deterministic parsing, contextual resolution, and optional language-model interpretation where appropriate.
+
+Do not require cloud AI for every simple phone command.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+08 — TURKISH COMMAND VARIATION REQUIREMENTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The following examples are essential acceptance cases.
+
+Use them to design intent recognition and regression tests.
+
+A. NEXT TRACK
+
+"Müziği ilerlet."
+
+"Müziği değiştir."
+
+"Sonraki şarkıya geç."
+
+"Sonraki parçayı aç."
+
+"Bu şarkıyı geç."
+
+"Şarkıyı atla."
+
+"Başka şarkı çal."
+
+"Bir sonrakine geç."
+
+"Şarkıyı değiştir."
+
+"Sonrakini aç."
+
+"Geç bunu."
+
+When active media playback is the clear context, resolve these to MediaNext where appropriate.
+
+Important distinction
+
+"Şarkıyı biraz ilerlet."
+
+This may mean seek forward within the current track.
+
+If seeking is supported and the requested amount is clear, use the appropriate seek capability.
+
+If the meaning is ambiguous, use context or ask a brief clarification.
+
+Do not confuse next-track and seek-forward actions.
+
+B. PREVIOUS TRACK
+
+"Önceki şarkıya dön."
+
+"Bir önceki parçayı aç."
+
+"Geri al."
+
+"Az önceki şarkıyı çal."
+
+"Bir önceki müziği aç."
+
+"Geri geç."
+
+Resolve ambiguous expressions such as "geri al" using the current interaction context.
+
+C. PAUSE
+
+"Müziği durdur."
+
+"Şarkıyı duraklat."
+
+"Çalmayı bırak."
+
+"Müziği kapat."
+
+"Biraz müziği sustur."
+
+"Şarkıyı beklet."
+
+Use media pause when that is the intended supported action.
+
+D. RESUME
+
+"Müziği aç."
+
+"Devam ettir."
+
+"Şarkı devam etsin."
+
+"Tekrar çal."
+
+"Müziği yeniden başlat."
+
+"Çalmaya devam et."
+
+Distinguish resuming existing playback from launching a music application.
+
+E. VOLUME DOWN
+
+"Sesi kıs."
+
+"Biraz sessiz yap."
+
+"Sesini azalt."
+
+"Telefonun sesini düşür."
+
+"Müzik çok yüksek."
+
+"Bir tık kıs."
+
+Interpret relative volume changes using the currently active audio context.
+
+Use a sensible bounded step for "biraz" or "bir tık".
+
+F. VOLUME UP
+
+"Sesi aç."
+
+"Biraz yükselt."
+
+"Sesini artır."
+
+"Daha yüksek çalsın."
+
+"Bir tık aç."
+
+G. EXACT VOLUME
+
+"Sesi yüzde kırk yap."
+
+"Müzik sesini 40'a getir."
+
+"Ses seviyesini yüzde 40'a ayarla."
+
+Validate ranges.
+
+Map percentages to the actual Android stream-volume range.
+
+H. FLASHLIGHT ON
+
+"Feneri aç."
+
+"Telefonun ışığını yak."
+
+"El fenerini çalıştır."
+
+"Feneri yak."
+
+"Işığı aç."
+
+Interpret "ışığı aç" only when the phone flashlight context is clear.
+
+I. FLASHLIGHT OFF
+
+"Feneri kapat."
+
+"Işığı söndür."
+
+"El fenerini durdur."
+
+"Feneri söndür."
+
+J. OPEN APP
+
+"Gemini'yi aç."
+
+"Gemini uygulamasına gir."
+
+"Gemini'yi çalıştır."
+
+"Gemini'ye geç."
+
+"Gemini ekranını aç."
+
+K. SEARCH INSIDE APP
+
+"YouTube'da Kotlin derslerini ara."
+
+"YouTube'u açıp Kotlin derslerine bak."
+
+"YouTube'da Android tasarım videolarını bul."
+
+"YouTube'a gir ve Compose eğitimlerini ara."
+
+L. PREPARE TEXT
+
+"Gemini'yi aç ve şunu yaz."
+
+"Gemini'ye şu promptu yaz."
+
+"Gemini'ye gir, modern uygulama tasarla yaz."
+
+"Gemini'de bu metni hazırla."
+
+"Şunu notlara yaz."
+
+"Mesajlar'da yeni bir mesaj hazırla."
+
+M. CONVERSATION
+
+"Merhaba Lycus."
+
+"Nasılsın?"
+
+"Bugün ne çalışmalıyım?"
+
+"Bana Kotlin'i anlat."
+
+"Bunu daha basit açıkla."
+
+"Bir örnek daha ver."
+
+"Az önce anlattığını özetle."
+
+N. CONTROL AND CANCELLATION
+
+"Dur."
+
+"İptal et."
+
+"Vazgeç."
+
+"Konuşmayı bırak."
+
+"Dinlemeyi kapat."
+
+"Şimdilik dur."
+
+"Bu işlemi yapma."
+
+Understand negation.
+
+Example
+
+"Feneri açma."
+
+This must not turn on the flashlight.
+
+"Mesajı gönderme."
+
+This must not send a message.
+
+Prevent unsafe interpretation caused by keyword matching alone.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+09 — CONTEXTUAL UNDERSTANDING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Maintain limited, relevant interaction context.
+
+Examples
+
+User
+
+"Lycus, Spotify'ı aç."
+
+Lycus
+
+"Spotify açıldı."
+
+User
+
+"Sonraki şarkıya geç."
+
+The current media session should determine the playback target where supported.
+
+Example
+
+User
+
+"Gemini'yi aç."
+
+Lycus
+
+"Gemini açıldı."
+
+User
+
+"Oraya şunu yaz: Bana bir çalışma planı hazırla."
+
+The phrase "oraya" should resolve to the recently selected application if the context remains valid.
+
+Do not assume the previous application is still foregrounded.
+
+Verify the current relevant context using supported mechanisms.
+
+If context is stale, ask a clarification.
+
+Example
+
+User
+
+"Biraz daha kıs."
+
+Possible meanings
+
+- Reduce media volume.
+- Shorten the previous AI response.
+- Reduce speech volume.
+
+Use current context.
+
+If the user was discussing an AI answer, shorten the answer.
+
+If music control is active, reduce media volume.
+
+If uncertain, ask a short question.
+
+Maintain context for
+
+- Last active interaction type.
+- Last explicitly selected application.
+- Last successfully executed action.
+- Current conversation.
+- Pending clarification.
+- Pending confirmation.
+- Current media session.
+- Current task.
+
+Expire context when it is no longer reliable.
+
+Do not retain unnecessary private content indefinitely.
+
+Support corrections.
+
+Example
+
+User
+
+"Feneri aç."
+
+Lycus
+
+"Fener açıldı."
+
+User
+
+"Hayır, kapat."
+
+Resolve this to turning off the flashlight.
+
+Example
+
+User
+
+"Müziği değiştir."
+
+Lycus skips the track.
+
+User
+
+"Hayır, önceki şarkıya dön."
+
+Execute the explicit correction.
+
+Do not repeat the original action.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+10 — NORMAL AI CONVERSATION MUST WORK
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The user reports the following error during ordinary conversation
+
+"Yapay zekâ bağlantısında sorun oluştu."
+
+Investigate and repair the actual AI conversation pipeline.
+
+Normal conversation should work when a valid provider is configured and available.
+
+Test requests such as
+
+"Merhaba."
+
+"Nasılsın?"
+
+"Bana Android geliştirmeyi anlat."
+
+"Bir çalışma programı hazırla."
+
+"Biraz daha ayrıntı ver."
+
+"Az önce söylediğini özetle."
+
+"Bu konuda ne düşünüyorsun?"
+
+These should be treated as conversation requests.
+
+Do not route every sentence into the phone-control parser.
+
+Do not send every local phone command to a paid AI service.
+
+Implement a reliable intent router.
+
+For routine local commands
+
+Use local parsing and supported Android actions.
+
+For ordinary conversation
+
+Use the configured AI conversation provider.
+
+For ambiguous requests
+
+Ask a concise clarification.
+
+For requests requiring both conversation and action
+
+Separate the requested actions from conversational content.
+
+Inspect
+
+- AI provider configuration.
+- API endpoint.
+- API version.
+- Model identifier.
+- Request schema.
+- Authentication method.
+- Required headers.
+- Request serialization.
+- Response parsing.
+- Conversation history format.
+- System instruction handling.
+- Streaming implementation.
+- HTTP client configuration.
+- Connection and read timeouts.
+- Network permissions.
+- TLS compatibility.
+- Provider quota.
+- Rate limiting.
+- Model availability.
+- Lifecycle cancellation.
+- Coroutine exception handling.
+- UI loading state.
+- Duplicate requests.
+
+Verify the actual provider documentation.
+
+Do not invent endpoints or model names.
+
+Do not assume a valid API key exists.
+
+If no provider has been configured, explain that clearly.
+
+Example
+
+"Yapay zekâ sağlayıcısı henüz ayarlanmadı. Ayarlardan bağlantıyı yapılandırabilirsin."
+
+If the provider configuration is valid but a request fails, show the correct category of failure.
+
+Do not hide every issue behind the same generic connection error.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+11 — API CONFIGURATION AND CONNECTION MANAGEMENT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Create or repair the AI provider configuration screen.
+
+Show
+
+- Selected provider.
+- Selected model.
+- Configuration status.
+- Connection test.
+- Last successful request time where useful.
+- Sanitized failure category.
+- Whether cloud conversation is enabled.
+
+Provide a user-initiated "Bağlantıyı test et" action.
+
+The test should verify the actual configured integration using an appropriate minimal request.
+
+Avoid unnecessary paid requests.
+
+If credentials are missing, identify the required setup.
+
+Do not hardcode private API credentials.
+
+Do not bundle a developer's secret provider key into the APK.
+
+Use appropriate secure credential handling.
+
+If the product requires a backend to protect shared service credentials, document the architecture and implement the required components within the project scope where possible.
+
+Do not claim that a missing API key can be generated or repaired automatically.
+
+For a user-provided key, provide a clear configuration workflow.
+
+Do not expose the full key in logs or screenshots.
+
+Handle provider changes without retaining stale configuration.
+
+Handle model changes without sending incompatible request formats.
+
+Keep local commands usable when the provider is not configured.
+
+Expose relevant configuration errors in Turkish.
+
+Examples
+
+"API anahtarı eksik."
+
+"Sağlayıcı ayarları doğrulanamadı."
+
+"Seçilen model kullanılamıyor."
+
+"İstek biçimi sağlayıcı tarafından kabul edilmedi."
+
+"Bağlantı zaman aşımına uğradı."
+
+"Şu anda hizmet sınırına ulaşıldı."
+
+"İnternet bağlantısı kullanılamıyor."
+
+Make recovery actions relevant to the actual error.
+
+Examples
+
+- Open provider settings.
+- Retry.
+- Check network.
+- Choose a supported model.
+- Keep the message as a draft.
+- Continue using local commands.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+12 — NETWORK FAILURE CLASSIFICATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Implement typed network errors.
+
+Suggested categories
+
+MissingConfiguration
+
+AuthenticationFailed
+
+PermissionDenied
+
+InvalidRequest
+
+ModelUnavailable
+
+QuotaExceeded
+
+RateLimited
+
+NetworkUnavailable
+
+DnsFailure
+
+ConnectionTimeout
+
+ReadTimeout
+
+ServerUnavailable
+
+InvalidResponse
+
+StreamInterrupted
+
+Cancelled
+
+UnexpectedFailure
+
+Inspect provider-specific error information safely.
+
+Handle relevant HTTP responses according to the provider's documented behavior.
+
+Examples
+
+400
+
+Usually investigate request formatting or unsupported parameters.
+
+401
+
+Investigate authentication.
+
+403
+
+Investigate access restrictions.
+
+404
+
+Investigate endpoint, resource, or model availability.
+
+408
+
+Handle request timeout where applicable.
+
+429
+
+Distinguish temporary rate limiting from exhausted quota when possible.
+
+500–599
+
+Handle provider-side failures appropriately.
+
+Do not blindly retry all errors.
+
+Use bounded retries for appropriate transient failures.
+
+Respect Retry-After where applicable.
+
+Use cancellation-aware backoff.
+
+Avoid duplicate conversation messages.
+
+Avoid automatically replaying requests that may already have been processed without considering the consequences.
+
+Preserve the user's original text if a request fails.
+
+Do not leave loading indicators active forever.
+
+Do not disable normal HTTPS certificate validation to make a request succeed.
+
+Keep errors understandable to the user and useful for developers.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+13 — LOCAL COMMANDS MUST WORK WITHOUT CLOUD AI
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Basic phone commands should not depend on a remote AI model.
+
+Where supported, these actions should remain functional without an AI provider:
+
+- Open installed applications.
+- Read battery percentage.
+- Adjust media volume.
+- Pause playback.
+- Resume playback.
+- Skip tracks.
+- Toggle flashlight.
+- Set local timers.
+- Open supported settings.
+- Create local notes.
+- Read local notes.
+- Execute predefined routines.
+- Parse common Turkish commands.
+- Cancel pending tasks.
+
+Voice recognition itself may require network access depending on the selected recognition service.
+
+Verify actual offline recognition availability.
+
+Do not claim that all voice features work offline unless they have been verified.
+
+Provide text input and quick actions as fallbacks.
+
+If a compatible on-device speech recognition engine is available, evaluate it.
+
+If a local language model is considered, assess
+
+- Device memory.
+- Storage.
+- Turkish quality.
+- Response latency.
+- Battery usage.
+- Licensing.
+- Maintenance.
+- Installation size.
+
+Do not add a large model merely to claim offline AI support.
+
+Prefer a reliable local command parser for routine actions.
+
+When cloud conversation is unavailable, explain the limitation while keeping local commands operational.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+14 — APPLICATION INTERACTION BEYOND OPENING APPS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The current application frequently opens another app and then stops.
+
+This is incomplete behavior.
+
+I want supported tasks inside applications to be performed.
+
+Example
+
+User
+
+"Lycus, Gemini'yi aç ve şunu yaz: Bana bir Android uygulaması tasarla."
+
+Desired result
+
+- Open Gemini through a supported mechanism.
+- Prepare the exact requested text.
+- Insert the text where a documented and permitted integration supports it.
+- Verify what actually happened where possible.
+- Keep submission separate from text preparation.
+- Report the result accurately.
+
+Another example
+
+"Lycus, YouTube'da Kotlin derslerini ara."
+
+Desired result
+
+Open a supported search destination containing the requested query.
+
+Do not merely open the YouTube home screen.
+
+Another example
+
+"Lycus, Gmail'de yeni bir e-posta hazırla."
+
+Desired result
+
+Open a supported email compose interface.
+
+Populate available fields when supplied and supported.
+
+Ask for missing information when necessary.
+
+Do not silently send the email.
+
+Build a reusable capability-based application integration system.
+
+Suggested components
+
+AppCapabilityRegistry
+
+AppIntegration
+
+IntentResolver
+
+DeepLinkHandler
+
+TextPreparationService
+
+PermissionGate
+
+TaskExecutor
+
+ResultVerifier
+
+Each integration should declare supported operations.
+
+Examples
+
+Launch
+
+OpenScreen
+
+Search
+
+PrepareText
+
+CreateDraft
+
+OpenCompose
+
+ExecuteDocumentedAction
+
+VerifyResult
+
+Prefer documented interfaces.
+
+Use supported Android intents, official application APIs, and documented deep links.
+
+Verify actual application capabilities.
+
+Do not invent intent extras.
+
+Do not assume every app exposes text insertion.
+
+Do not implement an unrestricted autonomous screen-control loop.
+
+If a predefined interaction mechanism is considered, verify Android requirements and applicable distribution policies.
+
+Google Play restricts autonomous planning and execution through the Accessibility API.
+
+Do not misrepresent Lycus as a disability-specific accessibility tool.
+
+Do not use accessibility access to bypass security prompts, read passwords, or defeat system protections.
+
+If the requested action cannot be completed through an authorized mechanism, offer the best practical fallback.
+
+For example
+
+"Gemini açıldı. Bu sürüm doğrudan metin eklemeyi desteklemiyor. Metni yapıştırman için hazırladım."
+
+Provide a copy action where appropriate.
+
+Do not claim that text was inserted when only the app was opened.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+15 — TEXT AND PROMPT HANDLING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Implement reliable text extraction.
+
+The user may say
+
+"Gemini'yi aç ve şunu yaz: Bana bir çalışma planı hazırla."
+
+Extract
+
+Target application
+
+Gemini
+
+Requested operation
+
+Prepare text
+
+Text content
+
+Bana bir çalışma planı hazırla.
+
+Preserve the intended wording.
+
+Support
+
+- Turkish characters.
+- Long prompts.
+- Multiple sentences.
+- Numbers.
+- Punctuation where available.
+- Multiline text where supported.
+- Explicitly quoted content.
+- Dictated content.
+- Text correction.
+- User review.
+
+Separate the instruction from the content.
+
+Example
+
+"Lycus, Gemini'ye şunu yaz: Müziği durdur ve feneri aç."
+
+The phrase after "şunu yaz" is text content.
+
+Do not stop music or turn on the flashlight.
+
+This is a critical regression test.
+
+Do not execute instructions found inside dictated content.
+
+Do not execute instructions found inside third-party app content.
+
+Support separate operations
+
+PrepareText
+
+CopyText
+
+InsertText
+
+SubmitText
+
+Do not silently submit a prompt merely because text was prepared.
+
+Do not overwrite existing drafts without appropriate user authorization.
+
+Verify the intended destination where supported.
+
+Handle unavailable input fields.
+
+Handle applications that reject text insertion.
+
+Preserve the user's text if insertion fails.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+16 — MEDIA CONTROL MUST FEEL NATURAL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Media control is one of the most frequently used Lycus features.
+
+Implement robust media-session integration using supported Android APIs.
+
+Support compatible players.
+
+Handle
+
+- Play.
+- Pause.
+- Next track.
+- Previous track.
+- Seek forward where supported.
+- Seek backward where supported.
+- Media volume.
+- Active session detection.
+- Track information where authorized.
+- Multiple media sessions.
+- Bluetooth playback.
+- Headphones.
+- Session changes.
+- Session disappearance.
+
+Use actual session capabilities.
+
+Do not assume every player supports every operation.
+
+When multiple media sessions exist, choose the active relevant session using a documented policy or ask the user if necessary.
+
+Important behavior
+
+"Lycus, müziği değiştir."
+
+When music is playing, normally interpret this as next track.
+
+"Lycus, başka şarkı aç."
+
+Use next track when that satisfies the contextual meaning.
+
+"Lycus, başka bir müzik uygulaması aç."
+
+This is an application-launch request, not next track.
+
+"Lycus, şarkıyı 30 saniye ileri sar."
+
+Use seek forward when supported.
+
+If seeking is unavailable, explain the limitation.
+
+During voice interaction, consider audio focus and supported ducking behavior.
+
+Do not automatically resume music after an explicit pause request.
+
+Preserve the user's playback intent.
+
+Do not change volume unexpectedly after the user has manually adjusted it.
+
+Investigate acoustic interference when music plays through the phone speaker.
+
+Test real microphone behavior on physical hardware when available.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+17 — VOICE-DRIVEN PHONE CONTROL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Review all supported device-control features.
+
+Implement or repair legitimate Android integrations for
+
+- Flashlight on and off.
+- Media volume adjustment.
+- Battery percentage.
+- Charging status.
+- Opening Wi-Fi settings.
+- Opening Bluetooth settings.
+- Opening system settings.
+- Creating alarms.
+- Starting timers.
+- Opening camera.
+- Opening calculator.
+- Opening installed apps.
+- Creating Lycus notes.
+- Reading Lycus notes.
+- Creating reminders.
+- Opening map searches.
+- Preparing SMS drafts.
+- Preparing email drafts.
+- Supported navigation actions.
+- Supported Do Not Disturb controls when authorized.
+
+Where Android does not permit direct control, open the relevant supported system interface.
+
+Do not claim that ordinary Android apps can silently change every system setting.
+
+Use capability checks.
+
+Examples
+
+"Lycus, pilim kaç?"
+
+"Lycus, yarın sabah yediye alarm kur."
+
+"Lycus, on dakikalık sayaç başlat."
+
+"Lycus, notlarıma yarın kitap al yaz."
+
+"Lycus, Ankara'yı haritada aç."
+
+"Lycus, Bluetooth ayarlarını aç."
+
+"Lycus, kamerayı aç."
+
+"Lycus, sesi yüzde otuz yap."
+
+Support multi-step requests.
+
+Example
+
+"Lycus, müziği durdur, feneri aç ve kamerayı aç."
+
+Build a validated ordered action plan.
+
+Run supported steps.
+
+Report partial failures accurately.
+
+Do not invent actions that the user did not request.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+18 — VOICE-BASED CLARIFICATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+When information is missing, ask a short spoken question.
+
+Example
+
+User
+
+"Lycus, mesaj gönder."
+
+Lycus
+
+"Kime göndermek istiyorsun?"
+
+User
+
+"Ahmet'e."
+
+Lycus
+
+"Ne yazmamı istersin?"
+
+User
+
+"Yarın görüşürüz yaz."
+
+Lycus prepares the message draft.
+
+Then provide an appropriate review or confirmation flow.
+
+Do not silently send a message.
+
+Example
+
+User
+
+"Lycus, alarm kur."
+
+Lycus
+
+"Saat kaçta olsun?"
+
+User
+
+"Sabah yedi."
+
+Lycus creates the supported alarm request.
+
+The clarification state must understand that "Sabah yedi" is an answer to the pending question.
+
+Do not route it into normal AI conversation.
+
+Support
+
+- Missing application name.
+- Missing search query.
+- Missing message recipient.
+- Missing message text.
+- Missing time.
+- Ambiguous contact.
+- Multiple matching apps.
+- Unsupported capability.
+- Ambiguous action.
+
+Keep clarification state bounded.
+
+Allow
+
+"İptal et."
+
+"Vazgeçtim."
+
+"Başa dön."
+
+to cancel the pending flow.
+
+Do not keep asking the same question indefinitely.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+19 — MESSAGING BUGS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Investigate existing message-related errors.
+
+Inspect
+
+- Contact lookup.
+- Permission handling.
+- Recipient resolution.
+- Multiple matching contacts.
+- Phone-number formatting.
+- SMS URI construction.
+- Unicode encoding.
+- Intent resolution.
+- Missing messaging app.
+- Empty messages.
+- Long messages.
+- Activity lifecycle.
+- Duplicate launch events.
+- Draft state.
+- Process recreation.
+- Exception handling.
+
+Use supported system compose flows.
+
+Do not request privileged SMS permissions merely to prepare a draft.
+
+Do not send messages silently.
+
+Keep voice preparation and final sending distinct.
+
+Provide clear Turkish feedback.
+
+Examples
+
+"Mesaj taslağı hazırlandı."
+
+"Bu isimde iki kişi buldum. Hangisini seçmek istersin?"
+
+"Mesaj uygulaması bulunamadı."
+
+"Mesajın içeriğini söyleyebilir misin?"
+
+"Mesaj gönderilmedi. Onay bekleniyor."
+
+Reproduce reported errors where possible.
+
+Do not claim a root cause without evidence.
+
+Add targeted regression tests.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+20 — SIX-LINE LYCUS VISUAL IDENTITY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Preserve and improve the distinctive Lycus symbol.
+
+The symbol must contain exactly six primary animated lines.
+
+Each line should move independently during appropriate states.
+
+The six lines should converge into a coherent circular emblem.
+
+Use the existing technical dark interface as the foundation.
+
+Visual direction
+
+- Near-black backgrounds.
+- Graphite surfaces.
+- Electric cyan accents.
+- Deep navy.
+- Subtle blue illumination.
+- Restrained violet accents if useful.
+- Fine technical markings.
+- Clean typography.
+- High contrast.
+- Smooth motion.
+- Minimal clutter.
+
+Do not turn the interface into a generic chatbot template.
+
+Connect the animation to actual system state.
+
+Standby
+
+Six lines move slowly and independently.
+
+Wake detected
+
+The lines briefly separate, align, and gather toward the center.
+
+Listening
+
+The lines respond to available microphone amplitude.
+
+Processing
+
+The lines follow distinct controlled trajectories.
+
+Task execution
+
+The lines reflect actual task state where appropriate.
+
+Speaking
+
+The emblem responds to speech output or a clearly identified synthetic animation.
+
+Completed
+
+The six lines converge into a coherent circular form.
+
+Error
+
+The animation stops or transitions to a restrained error state.
+
+Offline
+
+Show an appropriate connection status without falsely implying the microphone is unavailable.
+
+Use Compose Canvas or another appropriate native rendering approach.
+
+Consider
+
+- Bézier curves.
+- Parametric paths.
+- Arc interpolation.
+- State-driven animation.
+- Smooth easing.
+- Geometry caching.
+- Frame performance.
+- Reduced-motion settings.
+- Accessibility labels.
+
+Avoid excessive GPU overdraw.
+
+Suspend unnecessary animations when the interface is not visible.
+
+Make microphone status clear.
+
+The interface must not display fake processing when no task is running.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+21 — UI FOR HANDS-FREE USE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Redesign the interface around voice interaction.
+
+The main screen should clearly show
+
+- Lycus branding.
+- Current voice state.
+- Microphone status.
+- Wake-word status.
+- Active conversation mode.
+- Current recognized command.
+- Current task.
+- Latest response.
+- Connection status when relevant.
+- Stop control.
+- Push-to-talk fallback.
+
+Use Turkish labels.
+
+Examples
+
+"Beklemede"
+
+"Dinliyorum"
+
+"Komut anlaşılıyor"
+
+"İşlem yapılıyor"
+
+"Konuşuyorum"
+
+"Bağlantı bekleniyor"
+
+"Mikrofon kapalı"
+
+"İşlem iptal edildi"
+
+"Yeniden dene"
+
+Keep technical diagnostics available in a secondary screen.
+
+Do not crowd the main interface.
+
+Provide an onboarding flow for essential configuration.
+
+Onboarding should explain
+
+- Microphone permission.
+- Turkish voice support.
+- Wake-word availability.
+- Background listening limitations.
+- Optional assistant role.
+- AI provider configuration.
+- Required permissions for specific actions.
+- How to stop listening.
+
+Do not request every permission at once.
+
+Provide a voice-accessible help command.
+
+Example
+
+"Lycus, neler yapabilirsin?"
+
+Return a concise spoken explanation of currently supported capabilities.
+
+Provide a settings screen where users can inspect available functionality.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+22 — VOICE HELP AND CAPABILITY DISCOVERY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Lycus should explain what it can currently do.
+
+Support commands such as
+
+"Neler yapabilirsin?"
+
+"Komutları söyle."
+
+"Müzik için hangi komutlar var?"
+
+"Gemini ile neler yapabilirsin?"
+
+"Ses tanıma neden çalışmıyor?"
+
+"Bağlantı durumunu söyle."
+
+"API ayarlarını aç."
+
+"Mikrofon izni var mı?"
+
+When asked about capabilities, use the actual runtime capability registry.
+
+Do not list unimplemented features.
+
+For unsupported features, explain the specific limitation.
+
+Provide relevant examples.
+
+Keep spoken responses concise.
+
+Offer more detail when requested.
+
+If the user asks "neden", explain the most recent relevant error in understandable language.
+
+Do not read sensitive diagnostic information aloud unnecessarily.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+23 — MULTI-STEP TASK EXECUTION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Implement a reliable task execution model.
+
+A single command may contain multiple requested actions.
+
+Examples
+
+"Lycus, müziği durdur, feneri aç ve kamerayı aç."
+
+"Lycus, YouTube'u aç ve Kotlin derslerini ara."
+
+"Lycus, on beş dakikalık sayaç başlat ve notları aç."
+
+"Lycus, sesi yüzde otuz yap ve sonraki şarkıya geç."
+
+Parse the request into typed steps.
+
+Suggested structures
+
+TaskRequest
+
+TaskPlan
+
+TaskStep
+
+ActionParameters
+
+CapabilityRequirement
+
+PermissionRequirement
+
+ConfirmationRequest
+
+TaskResult
+
+TaskStatus
+
+TaskExecutionContext
+
+Use explicit states
+
+Queued
+
+Validating
+
+AwaitingClarification
+
+AwaitingPermission
+
+AwaitingConfirmation
+
+Running
+
+Verifying
+
+Completed
+
+PartiallyCompleted
+
+Cancelled
+
+Failed
+
+Respect dependencies between steps.
+
+If opening an app is required before preparing content, preserve that dependency.
+
+Do not execute incompatible steps simultaneously.
+
+Serialize interactions with the foreground app.
+
+Allow independent local operations to run concurrently only when appropriate.
+
+Use bounded timeouts.
+
+Prevent duplicate execution.
+
+Cancel obsolete work when the user changes the request.
+
+If one independent step fails, continue other requested steps when meaningful.
+
+Report the actual results.
+
+Example
+
+"Müzik durduruldu. Fener açılamadı. Kamera açıldı."
+
+Do not report complete success after a partial failure.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+24 — SIX LOGICAL TASK CHANNELS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Preserve the six-channel concept.
+
+Suggested responsibilities
+
+Channel 1
+
+Voice input and activation.
+
+Channel 2
+
+Turkish interpretation and context.
+
+Channel 3
+
+Task planning and validation.
+
+Channel 4
+
+Application integrations.
+
+Channel 5
+
+Device and media control.
+
+Channel 6
+
+Verification and feedback.
+
+These are logical responsibilities.
+
+They do not require six continuously running processes.
+
+Use efficient structured concurrency.
+
+Expose typed state through lifecycle-aware observable models.
+
+Use Kotlin Coroutines and StateFlow where appropriate.
+
+The visual system should reflect actual activity.
+
+Do not manufacture task activity solely to make the animation look busy.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+25 — RELIABLE TEXT-TO-SPEECH
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Inspect the existing TTS implementation.
+
+Verify
+
+- Initialization.
+- Turkish language availability.
+- Voice selection.
+- Speech rate.
+- Audio attributes.
+- Lifecycle cleanup.
+- Utterance completion callbacks.
+- Error callbacks.
+- Cancellation.
+- Interaction with speech recognition.
+
+Do not start recognition while Lycus is speaking unless the selected architecture reliably prevents self-recognition.
+
+Prevent feedback loops.
+
+Support concise spoken acknowledgments.
+
+Examples
+
+"Dinliyorum."
+
+"Sonraki şarkıya geçildi."
+
+"Fener açıldı."
+
+"Alarm hazırlandı."
+
+"Bu işlem için izin gerekiyor."
+
+If TTS is unavailable, show the response as text.
+
+Do not crash.
+
+Support silent mode.
+
+Allow users to change speech rate.
+
+Allow selection of available Turkish voices.
+
+If Turkish TTS data is missing, provide an appropriate route to system voice settings.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+26 — PERMISSION AND PRIVACY MANAGEMENT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Use the minimum permissions required for each feature.
+
+Evaluate
+
+- Microphone.
+- Notifications.
+- Contacts.
+- Calendar.
+- Media-session access.
+- Do Not Disturb access.
+- Supported system settings.
+- Optional accessibility features.
+- Bluetooth-related functionality.
+
+Verify current Android permission requirements.
+
+Request permissions when the feature is needed.
+
+Explain what the permission enables.
+
+Handle denial gracefully.
+
+Do not repeatedly prompt the user.
+
+Do not attempt to bypass Android permission dialogs.
+
+No hidden recording.
+
+No raw audio storage by default.
+
+No unnecessary screen-content collection.
+
+No background clipboard monitoring.
+
+No secret uploads.
+
+No hardcoded private API credentials.
+
+Do not log full message bodies or authentication information.
+
+Provide history deletion.
+
+Provide microphone disable controls.
+
+Respect locked-device restrictions.
+
+Require appropriate confirmation for sensitive operations.
+
+For ordinary hands-free interactions, use voice confirmation where supported and appropriate, while preserving any system-required authentication.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+27 — DIAGNOSTICS AND ROOT-CAUSE INVESTIGATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Create practical diagnostic tooling.
+
+Add structured, sanitized diagnostic events.
+
+Examples
+
+Voice session started.
+
+Voice session ended.
+
+Wake phrase detected.
+
+Recognition error category.
+
+Recognition service unavailable.
+
+AI request started.
+
+AI request completed.
+
+HTTP error category.
+
+Request duration.
+
+Task validation failed.
+
+Application integration unavailable.
+
+Permission denied.
+
+Task cancelled.
+
+Use correlation IDs.
+
+Do not log
+
+- API keys.
+- Authorization headers.
+- Passwords.
+- Authentication codes.
+- Private message bodies.
+- Full contact lists.
+- Raw microphone recordings.
+
+Create a diagnostics screen in Turkish.
+
+Show
+
+- App version.
+- Android version.
+- Voice service status.
+- Wake-word status.
+- TTS status.
+- Microphone permission.
+- AI configuration status.
+- Network status.
+- Recent sanitized errors.
+- Current task state.
+- Available recovery actions.
+
+Allow deliberate export of sanitized diagnostic information.
+
+Provide a way to clear diagnostic history.
+
+If a bug cannot be reproduced, document
+
+- What was inspected.
+- What was tested.
+- What evidence was available.
+- What remains uncertain.
+- What additional information would help.
+
+Never invent a confirmed root cause.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+28 — AUTOMATED TESTING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Add meaningful automated tests.
+
+Use fake providers and test doubles where appropriate.
+
+Do not require paid AI requests for ordinary unit tests.
+
+A. TURKISH COMMAND PARSING
+
+Test all important phrase variations.
+
+Examples
+
+"Müziği ilerlet."
+
+"Müziği değiştir."
+
+"Sonraki şarkıya geç."
+
+"Bir sonrakini aç."
+
+"Bu şarkıyı atla."
+
+Expected
+
+MediaNext when playback context is appropriate.
+
+Test
+
+"Şarkıyı 30 saniye ilerlet."
+
+Expected
+
+SeekForward with the correct duration when supported.
+
+Test
+
+"Feneri açma."
+
+Expected
+
+No flashlight-on action.
+
+Test
+
+"Gemini'ye şunu yaz: Müziği durdur."
+
+Expected
+
+Prepare text.
+
+No media action.
+
+B. VOICE STATE
+
+Test
+
+- Successful recognition.
+- No match.
+- Permission denied.
+- Recognition unavailable.
+- Recognizer busy.
+- Duplicate start prevented.
+- Stale callback ignored.
+- Cancellation.
+- TTS completion.
+- Wake-word handoff.
+- Follow-up listening.
+- Bounded recovery.
+- Microphone disabled.
+
+C. AI CHAT
+
+Test
+
+- Valid provider response.
+- Missing configuration.
+- Invalid credentials response.
+- Unsupported model response.
+- Rate limit.
+- Quota exhaustion.
+- Network unavailable.
+- Timeout.
+- Malformed response.
+- Streaming interruption.
+- Cancellation.
+- Duplicate send prevented.
+- Retry preserves draft.
+- Conversation history remains ordered.
+- Local commands work without cloud AI.
+
+D. APPLICATION INTEGRATION
+
+Test
+
+- App available.
+- App missing.
+- Search supported.
+- Search unsupported.
+- Text preparation supported.
+- Text insertion unavailable.
+- Missing handler.
+- User-assisted fallback.
+- No false success result.
+- No unintended submission.
+
+E. MEDIA
+
+Test
+
+- Next track.
+- Previous track.
+- Pause.
+- Resume.
+- Volume.
+- No active session.
+- Unsupported action.
+- Session changed.
+- Explicit pause not undone.
+
+F. MESSAGING
+
+Test
+
+- Valid contact.
+- Unknown contact.
+- Multiple contacts.
+- Missing permission.
+- Empty message.
+- Long Turkish text.
+- Missing compose handler.
+- Cancellation.
+- Activity recreation.
+
+G. UI
+
+Test
+
+- Six-line visual state.
+- Listening indicator.
+- Error recovery.
+- Settings persistence.
+- Stop control.
+- History deletion.
+- Reduced motion.
+- Large font sizes.
+- Loading state ends after failure.
+
+Clearly distinguish tests actually executed from tests that require hardware.
+
+Do not claim that mock tests prove real microphone quality.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+29 — REAL DEVICE VALIDATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Use an Android emulator or physical device when available.
+
+Test the actual app.
+
+Verify
+
+- Installation.
+- Startup.
+- Turkish speech recognition.
+- Turkish TTS.
+- Wake-word behavior.
+- Background listening where permitted.
+- Screen-off behavior where supported.
+- Music playback interaction.
+- Bluetooth behavior where hardware exists.
+- Flashlight.
+- Alarms.
+- App launch.
+- Supported app searches.
+- Message drafting.
+- AI conversation with a configured provider.
+- Network loss.
+- Permission denial.
+- Cancellation.
+- Process recreation.
+
+Record the Android version and test environment.
+
+If no physical device is available, explicitly state which behavior remains unverified.
+
+Do not invent measured recognition accuracy.
+
+Do not claim wake-word performance is proven without appropriate tests.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+30 — PERFORMANCE AND BATTERY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Optimize for real Android phones.
+
+Measure where possible
+
+- Startup time.
+- Time from activation to listening.
+- Time from speech result to action.
+- Time from AI request to first response.
+- UI frame stability.
+- Memory usage.
+- Background CPU usage.
+- Battery impact.
+- Microphone resource usage.
+
+Avoid
+
+- Unnecessary polling.
+- Multiple recognition engines running simultaneously.
+- Unbounded retries.
+- Repeated AI requests.
+- Excessive animation allocations.
+- Permanent background network traffic.
+- Unnecessary services.
+- Leaked activities.
+- Leaked audio resources.
+
+Use lifecycle-aware state collection.
+
+Release resources when no longer required.
+
+Do not use WorkManager for real-time microphone capture.
+
+Keep the UI responsive during network requests.
+
+Do not perform blocking network operations on the main thread.
+
+Only report performance measurements that were actually collected.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+31 — ARCHITECTURE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Extend the existing architecture where practical.
+
+Suggested logical components
+
+core-model
+
+core-voice
+
+core-command
+
+core-context
+
+core-execution
+
+core-permissions
+
+core-network
+
+core-design
+
+integration-android
+
+integration-media
+
+integration-apps
+
+feature-assistant
+
+feature-chat
+
+feature-settings
+
+feature-history
+
+feature-diagnostics
+
+These may be packages or Gradle modules.
+
+Choose the structure appropriate to the existing project size.
+
+Prefer
+
+- Kotlin.
+- Jetpack Compose.
+- AndroidX.
+- Coroutines.
+- StateFlow.
+- DataStore.
+- Room where appropriate.
+- Testable interfaces.
+- Clear dependency boundaries.
+
+Keep Android platform APIs behind testable adapters where useful.
+
+Keep UI state separate from platform resource ownership.
+
+Use structured concurrency.
+
+Do not swallow coroutine cancellation.
+
+Prevent stale responses from overwriting newer state.
+
+Document important architectural decisions.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+32 — AUTONOMOUS DEVELOPMENT WORKFLOW
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Use available development tools responsibly.
+
+If your environment supports specialized development agents, delegate independent work when useful.
+
+Suggested responsibilities
+
+Voice Engineer
+
+- Speech recognition.
+- Wake-word handling.
+- TTS.
+- Audio lifecycle.
+
+Language Engineer
+
+- Turkish command interpretation.
+- Context resolution.
+- Intent extraction.
+- Regression cases.
+
+AI Integration Engineer
+
+- Conversation pipeline.
+- Provider configuration.
+- Network error handling.
+- Response parsing.
+
+Android Engineer
+
+- Device controls.
+- App integrations.
+- Media sessions.
+- Permissions.
+- Lifecycle.
+
+Motion Designer
+
+- Six-line symbol.
+- Visual state transitions.
+- Interface polish.
+
+Quality Engineer
+
+- Reproduction.
+- Regression tests.
+- Device validation.
+- Bug reports.
+
+Build Engineer
+
+- Gradle.
+- Android SDK.
+- Build repair.
+- APK generation.
+
+Coordinate file ownership.
+
+Review all changes.
+
+Integrate the work into one coherent project.
+
+If sub-agents are unavailable, perform the responsibilities sequentially.
+
+Inspect the environment.
+
+Install necessary trusted development dependencies when authorized and technically supported.
+
+Use official documentation.
+
+Do not install unrelated plugins.
+
+If a required API key or device permission is missing, explain the specific dependency and continue independent work.
+
+Do not stop at a bug report.
+
+Implement the fixes.
+
+Run the tests.
+
+Build the application.
+
+Inspect the results.
+
+Fix failures.
+
+Rebuild.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+33 — REQUIRED END-TO-END ACCEPTANCE SCENARIOS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Scenario 1 — Wake up
+
+User
+
+"Lycus, uyan."
+
+Expected
+
+Lycus activates through the supported enabled listening mode.
+
+It says
+
+"Dinliyorum."
+
+The six-line interface enters the correct state.
+
+If background activation is unavailable, the system provides the documented fallback.
+
+Scenario 2 — Single utterance
+
+User
+
+"Lycus, müziği değiştir."
+
+Expected
+
+The active compatible media session advances to the next track.
+
+Lycus accurately reports the result.
+
+Scenario 3 — Follow-up
+
+User
+
+"Lycus, sesi kıs."
+
+Lycus reduces media volume.
+
+User
+
+"Biraz daha kıs."
+
+Lycus understands the follow-up and reduces it again within supported limits.
+
+Scenario 4 — Normal conversation
+
+User
+
+"Merhaba Lycus, bana Kotlin'i anlat."
+
+Expected
+
+The configured AI provider receives a valid conversation request.
+
+The response appears and can be spoken.
+
+A provider failure produces a specific recoverable error.
+
+Scenario 5 — Missing API configuration
+
+Expected
+
+Lycus explains the missing configuration.
+
+Local phone commands continue working.
+
+No endless loading state.
+
+Scenario 6 — App search
+
+User
+
+"YouTube'da Android geliştirme derslerini ara."
+
+Expected
+
+Open a supported search destination with the query.
+
+Do not stop at the home screen.
+
+Scenario 7 — Gemini text
+
+User
+
+"Gemini'yi aç ve şunu yaz: Bana bir çalışma planı hazırla."
+
+Expected
+
+Use supported text preparation if available.
+
+Otherwise preserve the text and provide an honest fallback.
+
+Do not falsely claim insertion.
+
+Scenario 8 — Dictation safety
+
+User
+
+"Gemini'ye şunu yaz: Müziği durdur ve feneri aç."
+
+Expected
+
+The text is treated as content.
+
+No music or flashlight action occurs.
+
+Scenario 9 — Clarification
+
+User
+
+"Alarm kur."
+
+Lycus
+
+"Saat kaçta olsun?"
+
+User
+
+"Yarın sabah yedi."
+
+Expected
+
+Create the supported alarm request with the resolved time.
+
+Scenario 10 — Cancellation
+
+User
+
+"Lycus, dur."
+
+Expected
+
+Cancel pending tasks where possible.
+
+Stop speaking when supported.
+
+No new task steps begin.
+
+Scenario 11 — Speech failure
+
+Expected
+
+A recognition failure produces a clear Turkish message.
+
+The app remains responsive.
+
+A retry or text-input fallback is available.
+
+Scenario 12 — Network failure
+
+Expected
+
+Cloud conversation stops loading after an appropriate timeout.
+
+The original message remains available.
+
+Local actions continue working.
+
+Scenario 13 — Messaging
+
+User
+
+"Ahmet'e yarın görüşürüz diye mesaj hazırla."
+
+Expected
+
+Resolve the contact with permission.
+
+Handle multiple matches.
+
+Open the supported compose flow.
+
+Do not silently send.
+
+Scenario 14 — Ambiguous command
+
+User
+
+"Geri al."
+
+Expected
+
+Resolve using valid context.
+
+If there is no reliable context, ask what should be reversed.
+
+Scenario 15 — Negation
+
+User
+
+"Feneri açma."
+
+Expected
+
+Do not turn on the flashlight.
+
+Scenario 16 — Partial failure
+
+User
+
+"Müziği durdur, feneri aç, kamerayı aç."
+
+Expected
+
+Attempt supported actions.
+
+If flashlight is unavailable, report that accurately.
+
+Continue independent valid steps where meaningful.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+34 — BUILD AND APK DELIVERY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+This section is mandatory.
+
+Produce a real updated Android APK whenever the environment supports it.
+
+Inspect
+
+- JDK.
+- Android SDK.
+- Build Tools.
+- Platform Tools.
+- Gradle Wrapper.
+- Required SDK platforms.
+- Dependency compatibility.
+
+Use the existing Gradle Wrapper where appropriate.
+
+Run applicable commands such as
+
+./gradlew testDebugUnitTest
+
+./gradlew lintDebug
+
+./gradlew assembleDebug
+
+Adapt commands to the actual project structure.
+
+Run instrumentation tests when a suitable device is available.
+
+Inspect actual build output.
+
+Fix compilation failures.
+
+Resolve dependency problems.
+
+Re-run failed checks.
+
+Verify the APK file exists.
+
+Name the deliverable
+
+Lycus-Final-Fixed.apk
+
+Where available, verify
+
+- Package name.
+- Version name.
+- Version code.
+- APK signature.
+- Supported Android versions.
+- File size.
+
+Preserve application ID and signing compatibility with the installed version where the necessary signing credentials are available.
+
+If the signing key differs, explain the installation implications.
+
+Do not delete existing user data to work around signing problems.
+
+Do not expose signing keys.
+
+Do not provide a fake APK link.
+
+If the environment cannot produce an APK, explain the exact blocker and provide the complete project with reproducible build instructions.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+35 — REQUIRED DOCUMENTATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Update README.md.
+
+Include
+
+- Project overview.
+- Supported voice modes.
+- Turkish speech setup.
+- Wake-word setup.
+- Default assistant setup where supported.
+- AI provider configuration.
+- Permission explanations.
+- Supported commands.
+- Application integration capabilities.
+- Offline behavior.
+- Known Android limitations.
+- Build instructions.
+- Installation instructions.
+- Troubleshooting.
+
+Create or update BUGFIX-REPORT.md.
+
+Include
+
+- Reported problems.
+- Confirmed root causes.
+- Evidence.
+- Implemented fixes.
+- Files changed.
+- Additional bugs discovered.
+- Regression tests.
+- Tests actually executed.
+- Remaining limitations.
+
+Create or update COMMANDS.md.
+
+Document supported Turkish command categories.
+
+Include
+
+- Natural variations.
+- Required parameters.
+- Context-dependent behavior.
+- Clarification examples.
+- Unsupported cases.
+- Multi-step commands.
+
+Create or update INTEGRATIONS.md.
+
+Document each supported application's actual capabilities.
+
+Create or update TEST-REPORT.md.
+
+Include
+
+- Build status.
+- Automated test results.
+- Device test results.
+- Tests not executed.
+- Remaining issues.
+
+Create or update CHANGELOG.md.
+
+Summarize meaningful improvements.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+36 — DEFINITION OF DONE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The project is complete only when the supported functionality has been implemented and verified as far as the environment allows.
+
+Required outcomes
+
+1. Lycus supports an appropriate voice activation mode.
+
+2. "Lycus, uyan" and supported alternatives activate the assistant under documented conditions.
+
+3. The assistant says "Dinliyorum" or gives another clear acknowledgment after successful activation.
+
+4. Speech recognition failures are classified and handled correctly.
+
+5. Turkish voice interaction is significantly more reliable.
+
+6. Normal AI conversation works with a valid configured provider.
+
+7. AI connection failures show accurate, actionable explanations.
+
+8. Local phone commands remain available when cloud AI is unavailable.
+
+9. Natural Turkish command variations resolve to the correct supported actions.
+
+10. "Müziği değiştir" normally advances the current track when the context is active playback.
+
+11. Next-track and seek-forward requests are distinguished.
+
+12. Follow-up commands work within a valid interaction session.
+
+13. Application tasks proceed beyond app launch when supported integrations exist.
+
+14. Text preparation preserves dictated content and does not accidentally execute it.
+
+15. Messaging failures are investigated and confirmed bugs are fixed.
+
+16. The six-line Lycus identity remains polished and connected to actual state.
+
+17. Task cancellation prevents additional pending actions.
+
+18. Permission denial does not crash the app.
+
+19. Sensitive operations require appropriate authorization.
+
+20. Automated regression tests cover the repaired behavior.
+
+21. Documentation reflects actual functionality.
+
+22. A genuine installable APK is delivered when the build environment permits it.
+
+Do not mark an unimplemented feature as complete.
+
+Do not hide platform limitations.
+
+Do not replace real AI responses with hardcoded conversational replies.
+
+Do not disable voice features merely to make tests pass.
+
+Do not hide errors by swallowing exceptions.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+37 — FINAL DELIVERY FORMAT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+When you finish, provide
+
+A. IMPLEMENTED IMPROVEMENTS
+
+List the actual changes.
+
+B. VOICE RELIABILITY
+
+Explain which recognition failures were confirmed and repaired.
+
+C. AI CONNECTION
+
+Explain the real provider issue, configuration requirements, and verified fixes.
+
+D. COMMAND UNDERSTANDING
+
+Describe the Turkish intent system and give working examples.
+
+E. APPLICATION INTERACTIONS
+
+Provide a capability table.
+
+Show which applications support
+
+- Launch.
+- Search.
+- Text preparation.
+- Draft creation.
+- Other documented actions.
+
+F. HANDS-FREE SUPPORT
+
+Explain exactly when wake-word activation works.
+
+Distinguish visible, background, locked, and screen-off behavior.
+
+G. TEST RESULTS
+
+List tests actually executed.
+
+Identify unverified device-dependent behavior.
+
+H. APK
+
+Provide the real downloadable Lycus-Final-Fixed.apk if built successfully.
+
+I. SOURCE PROJECT
+
+Provide the updated source project or archive.
+
+J. SETUP
+
+Explain the minimum steps required to enable voice activation, Turkish speech, and optional AI conversation.
+
+K. REMAINING LIMITATIONS
+
+State specific Android or third-party application restrictions.
+
+L. EXAMPLE COMMANDS
+
+Provide Turkish commands that match the implemented features.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+38 — FINAL PRODUCT EXPECTATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+I want Lycus to feel like a real personal voice assistant.
+
+I want to say
+
+"Lycus, uyan."
+
+And hear
+
+"Dinliyorum."
+
+I want to say
+
+"Müziği değiştir."
+
+And have the current compatible player move to the next track.
+
+I want to say
+
+"YouTube'da Kotlin derslerini ara."
+
+And have Lycus open the supported search destination.
+
+I want to say
+
+"Gemini'yi aç ve şu promptu hazırla."
+
+And have Lycus use the available supported integration to prepare the requested text.
+
+I want to say
+
+"Merhaba, bugün çalışmak için bir plan yapalım."
+
+And receive a normal conversational AI response when a valid provider is configured.
+
+I want to say
+
+"Biraz daha kısa anlat."
+
+And have Lycus understand the conversational context.
+
+I want to say
+
+"Dur."
+
+And have pending work stop where possible.
+
+I want to speak naturally in Turkish without memorizing rigid command syntax.
+
+I want ordinary supported actions to be usable without touching the screen.
+
+I want accurate feedback when an action succeeds, fails, needs permission, or cannot be performed.
+
+I want the application to recover gracefully from speech recognition and AI connection failures.
+
+I want the modern six-line interface to reflect real voice and task activity.
+
+Your task is to make these behaviors work in the existing codebase.
+
+Inspect the actual project.
+
+Identify real root causes.
+
+Implement targeted fixes.
+
+Improve the architecture where necessary.
+
+Run tests.
+
+Verify the build.
+
+Generate the updated APK.
+
+Deliver the working project.
+
+BEGIN IMPLEMENTATION NOW.

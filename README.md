@@ -1,76 +1,23 @@
-# LYCUS — Türkçe Kişisel Sesli Yapay Zekâ Asistanı
+# Lycus — Türkçe Eller Serbest AI Sesli Asistan (Android)
 
-Lycus, Kotlin ve Jetpack Compose ile geliştirilmiş modern, koyu temalı ve gizlilik öncelikli bir Android sesli asistan uygulamasıdır.
+**Paket Adı:** `com.aistudio.lycusassistant.kzvqmr`  
+**Minimum / Hedef Android:** API 24 / API 37  
+**Kurulum Dosyası:** `Lycus-Final-Fixed.apk` (26 MB, APK Signature Scheme v2 doğrulandı)
 
 ## Öne Çıkan Özellikler
+- **Uyandırma İfadeleri:** “Lycus, uyan.”, “Lycus, sistemi başlat.”, “Sistemi başlat.”, “Lycus, başla.”, “Hey Lycus.” — aktivasyonda **“Dinliyorum.”** yanıtı verir ve aynı cümlede komut alabilir (“Lycus, uyan, müziği durdur.”).
+- **Ön Plan Uyandırma Servisi:** `LycusVoiceService` içinde gerçek `SpeechRecognizer` döngüsü, görünür bildirim ve tek dokunuşla **Durdur** düğmesi.
+- **Dijital Asistan Rolü (Android Standart API):** `VoiceInteractionService` ve `VoiceInteractionSessionService` entegrasyonu ile Android Ayarlar → Varsayılan dijital asistan olarak seçilebilir.
+- **Kilit Ekranı Güvenlik Politikası:** Saat, pil, fener, müzik kontrolü ve sayaç kilitliyken çalışabilir. Mesaj, not, rehber, özel uygulama, ayarlar ve genel sorgular **her zaman kilit açma ister**: *“Bu işlem için telefonun kilidini açman gerekiyor.”*
+- **Türkçe Doğal Dil & Bağlam Anlama:** Konuşma sayıları (“yüzde kırk”, “on dakikalık”), olumsuzluk güvenliği (“feneri açma”, “mesajı gönderme”), 11 farklı sonraki şarkı ifadesi, ileri/geri sarma (`MediaSeek`), çok adımlı soru-cevap (“Alarm kur” → “Yedi” → “Sabah”), bağlam devamı (“oraya şunu yaz: ...”, “hayır, kapat”, “geri al”).
+- **Takip Dinleme Modu:** Yanıt sonrası her cümle başında “Lycus” demeden devam etme (Takip Dinleme / Tek Komut / Kesintisiz Oturum).
 
-- **Türkçe Sesli Asistan (Çevrimdışı Öncelikli)**
-  - `SpeechRecognizer` ile Türkçe/İngilizce konuşma tanıma, `TextToSpeech` ile ayarlanabilir hız ve sesli yanıt.
-  - `"Hey Lycus"` ve `"Lycus"` uyandırma kelimesi eşleştiricisi (`WakeWordMatcher`) — yaygın ses tanıma yazım hatalarını da (ör. *"laykıs"*, *"likus"*, *"lucas"*) algılar.
-  - Çok adımlı doğal komut desteği: *"Hey Lycus, müziği durdur, feneri aç ve kamerayı aç."*
-  - Anında mikrofon kapatma anahtarı ve `"Dur" / "İptal et" / "Sus"` komutları.
-- **Müzik ve Medya Kontrolü**
-  - `AudioManager` medya tuşu gönderimi (`Duraklat`, `Devam Et`, `Sonraki`, `Önceki`), ses yüzdesi ve kademeli ayarlama.
-  - Sesli etkileşim sırasında `AudioFocus` ile müziği geçici kısma ve kullanıcı açıkça `"müziği durdur"` demediyse geri devam ettirme.
-  - Bluetooth / kablolu kulaklık / hoparlör çıkış algılama ve Spotify / YouTube Music arama bağlantıları.
-- **Telefon ve Verimlilik Kontrolleri**
-  - El feneri (`CameraManager`), pil yüzdesi ve şarj durumu, cihaz bilgisi, alarm ve zamanlayıcı (`AlarmClock`), takvim etkinliği, haritalar/navigasyon, web araması, SMS taslağı ve arama ekranı (`ACTION_SENDTO` / `ACTION_DIAL`, onay penceresiyle).
-  - Room veritabanıyla **Komut Geçmişi**, **Notlar**, **Alışveriş Listesi**, **Hatırlatıcılar**, **Özel Rutinler** (*Sabah*, *Ders Çalışma*, *Gece*) ve **Kısayollar**.
-  - Uygulama içi canlı **Pomodoro / Zamanlayıcı**, güvenli matematik hesaplayıcı (`SafeMathEvaluator`) ve birim dönüştürücü.
-- **İsteğe Bağlı Yapay Zekâ (Firebase AI Logic)**
-  - Basit telefon komutları **internet olmadan** yerel motorla çalışır.
-  - Karmaşık sorular için Firebase AI Logic (`gemini-4-hydrogen` + otomatik `gemini-3.5-flash-lite` yedekleme) kullanılır.
-  - Uygulama koduna hiçbir API anahtarı gömülü değildir; App Check korumalıdır.
-  - Ayarlardan **"Yalnızca Yerel (Çevrimdışı) Mod"** ile bulut gönderimi tamamen kapatılabilir.
-- **Canlı Hava Durumu**
-  - Sabah rutininde ve `"hava durumu"` sorularında anahtarsız **Open-Meteo** API'sini kullanır.
+## Android & Donanım Sınırları (Dürüst Beyan)
+- **Ekran kapalıyken / uygulama zorla durdurulmuşken sürekli mikrofon dinleme:** Android, üçüncü taraf uygulamalara donanımsal DSP hotword erişimi vermez; uygulama “Durdurmaya zorla” ile kapatıldığında veya Doze modunda sistem dinlemeyi durdurur.
+- **Güvenlik:** Lycus `BIND_ACCESSIBILITY_SERVICE`, `BIND_NOTIFICATION_LISTENER_SERVICE`, `SEND_SMS`, `READ_SMS`, `READ_CALL_LOG`, `QUERY_ALL_PACKAGES` gibi yasaklı/hassas izinleri kullanmaz; kilit ekranını sessizce açmaz ve ses tanımayı kimlik doğrulama yerine kabul etmez.
 
-## Android Gereksinimleri
-
-- **Minimum Android**: Android 7.0 (API 24)
-- **Hedef SDK**: API 37
-- **Kotlin / Compose**: Jetpack Compose Material 3, Room, DataStore, Firebase AI Logic
-
-## Kurulum (APK)
-
-1. `Lycus.apk` dosyasını Android telefonunuza indirin.
-2. Dosyaya dokunun ve gerekirse **"Bilinmeyen kaynaklardan uygulama yükleme"** iznini verin.
-3. İlk açılışta kısa kurulum rehberinden mikrofon iznini etkinleştirin (isteğe bağlı; yazarak da kullanabilirsiniz).
-
-## Android Studio ile Derleme
-
-```bash
-./gradlew :app:assembleDebug
-./gradlew :app:testDebugUnitTest
-```
-
-Çıktı APK: `app/build/outputs/apk/debug/app-debug.apk`
-
-## İzin Açıklamaları
-
-- **Mikrofon (`RECORD_AUDIO`)**: Sesli komut ve ön plan uyandırma dinlemesi için. Ham ses kaydedilmez.
-- **Bildirimler (`POST_NOTIFICATIONS`)**: Ön plan dinleme bildirimi ve zamanlayıcı bitiş uyarısı.
-- **Rehber (`READ_CONTACTS`)** *(İsteğe bağlı)*: Kişi adıyla arama ekranı açmak için.
-- **Takvim (`READ_CALENDAR`)** *(İsteğe bağlı)*: Sabah rutininde bugünkü etkinlik sayısını okumak için.
-- **Rahatsız Etmeyin / Sistem Ayarları**: Yalnızca kullanıcı ilgili özelliği açtığında sistem ayar ekranına yönlendirilir.
-
-## Örnek Türkçe Komutlar
-
-- *"Hey Lycus, müziği durdur ve feneri aç."*
-- *"Lycus, YouTube'u aç."*
-- *"Lycus, yarın sabah saat 7'ye alarm kur."*
-- *"Lycus, sesi yüzde 40 yap."*
-- *"Lycus, sonraki şarkıya geç."*
-- *"Lycus, telefonun şarjı kaç?"*
-- *"Lycus, günaydın."*
-- *"Lycus, ders çalışma modunu başlat."*
-- *"Lycus, 25 çarpı 4 kaç eder?"*
-- *"Lycus, 10 km kaç mil?"*
-- *"Lycus, alışveriş listesine süt ekle."*
-- *"Lycus, not al: yarın saat 15:00 toplantı."*
-
-## Bilinen Android ve Creator Program Sınırlamaları
-
-- **Google Play Creator Program uyumluluğu**: `BIND_ACCESSIBILITY_SERVICE`, `BIND_NOTIFICATION_LISTENER_SERVICE`, `SEND_SMS`, `READ_SMS` ve `READ_CALL_LOG` izinleri kullanılmamıştır. Bu nedenle ekran görüntüsü alma, ekranı kilitleme, diğer uygulamalarda Geri/Ana Ekran tuşlarını simüle etme ve bildirim okuma özellikleri kapalıdır; kullanıcıya açık Türkçe açıklama ve güvenli alternatif sunulur.
-- **Ekran kapalıyken sürekli uyandırma**: Standart Android uygulamalarında ekran kapalıyken ve yüksek sesli hoparlör müziği çalarken kesintisiz `"Hey Lycus"` dinlemesi donanım DSP'si olmadan garantilenemez. Uygulama ön plandayken çalışan görünür ön plan servisi (`LycusVoiceService`), Bas-Konuş ve Hızlı Ayarlar kutucuğu (`LycusTileService`) güvenilir alternatiflerdir.
-- **Release imzalama**: Dağıtım sürümü için `KEYSTORE_PATH`, `STORE_PASSWORD` ve `KEY_PASSWORD` ortam değişkenleriyle kendi yükleme anahtarınızı kullanın; gizli anahtarları kaynak koda eklemeyin.
+## Kurulum & Varsayılan Asistan Ayarı
+1. `Lycus-Final-Fixed.apk` dosyasını telefona yükleyin.
+2. **Ayarlar → İzin Yönetimi** bölümünden Mikrofon ve Bildirim izinlerini verin.
+3. **Ayarlar → Sesle uyandırma** kartından **Ön Plan Başlat** düğmesine dokunun.
+4. **Ayarlar → Kilit Ekranı & Dijital Asistan → Varsayılan dijital asistan → Seç** yoluyla Lycus'u sistem asistanı olarak atayın ve isterseniz **Kilit ekranında sesli kullanım** anahtarını açın.

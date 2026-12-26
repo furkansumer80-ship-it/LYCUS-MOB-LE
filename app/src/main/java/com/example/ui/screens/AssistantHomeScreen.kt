@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.MusicNote
@@ -94,6 +95,7 @@ import com.example.domain.AssistantState
 import com.example.domain.BatteryStatus
 import com.example.domain.ChannelState
 import com.example.domain.ContactMatch
+import com.example.domain.DeviceActivationState
 import com.example.domain.LycusError
 import com.example.domain.LycusSettings
 import com.example.domain.LycusVisualState
@@ -145,6 +147,10 @@ fun AssistantHomeScreen(
     settings: LycusSettings,
     hasMicPermission: Boolean,
     pendingConfirmation: PendingConfirmation?,
+    activationState: DeviceActivationState = DeviceActivationState.UNLOCKED_VISIBLE,
+    pendingUnlockPrompt: String? = null,
+    onRequestUnlock: () -> Unit = {},
+    onDismissUnlock: () -> Unit = {},
     onMicPress: () -> Unit,
     onToggleMicDisabled: () -> Unit,
     onRequestMicPermission: () -> Unit,
@@ -372,14 +378,72 @@ fun AssistantHomeScreen(
                 )
             }
 
-            // Optional wake-word state caption
-            if (wakeWordState != WakeWordState.DISABLED) {
-                Text(
-                    text = wakeWordState.labelTr,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
+            // Optional wake-word / lock-state caption (Section 39.5)
+            val isLockedState = activationState == DeviceActivationState.LOCKED_SCREEN_ON ||
+                activationState == DeviceActivationState.LOCKED_SCREEN_OFF ||
+                activationState == DeviceActivationState.AUTHENTICATION_REQUIRED
+            if (isLockedState || wakeWordState != WakeWordState.DISABLED) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (isLockedState) AmberGlow.copy(alpha = 0.14f) else SurfaceElevated,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isLockedState) AmberGlow.copy(alpha = 0.45f) else SubtleBorder
+                    ),
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (isLockedState) {
+                            Icon(Icons.Filled.Lock, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(12.dp))
+                        }
+                        Text(
+                            text = if (isLockedState) activationState.labelTr else wakeWordState.labelTr,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isLockedState) AmberGlow else TextSecondary
+                        )
+                    }
+                }
+            }
+
+            // Lock-screen unlock-required prompt (never exposes private contents while locked!)
+            AnimatedVisibility(visible = pendingUnlockPrompt != null) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = AmberGlow.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, AmberGlow.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Bu işlem için telefonun kilidini açman gerekiyor.",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "Gizlilik için kilitliyken özel veriler ekranda gösterilmez.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = onRequestUnlock,
+                                colors = ButtonDefaults.buttonColors(containerColor = AmberGlow, contentColor = VoidBlack),
+                                modifier = Modifier.testTag("unlock_to_continue_button")
+                            ) {
+                                Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Kilidi Aç")
+                            }
+                            TextButton(onClick = onDismissUnlock) {
+                                Text("İptal", color = TextSecondary)
+                            }
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))

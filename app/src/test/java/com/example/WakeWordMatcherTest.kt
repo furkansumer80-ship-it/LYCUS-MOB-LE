@@ -27,6 +27,13 @@ class WakeWordMatcherTest {
         assertTrue(WakeWordMatcher.isLikelyWakeWord("hey likıs"))
         assertTrue(WakeWordMatcher.isLikelyWakeWord("ey laykus"))
         assertTrue(WakeWordMatcher.isLikelyWakeWord("likus uyan"))
+        assertTrue(WakeWordMatcher.isLikelyWakeWord("Lycus, sistemi başlat."))
+        assertTrue(WakeWordMatcher.isLikelyWakeWord("Sistemi başlat."))
+        assertTrue(WakeWordMatcher.isLikelyWakeWord("Lycus, başla."))
+
+        val combined = WakeWordMatcher.matchAndStrip("Lycus, sistemi başlat, müziği durdur.")
+        assertTrue(combined.matched)
+        assertEquals("müziği durdur.", combined.remainingCommand)
     }
 
     @Test

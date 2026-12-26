@@ -138,6 +138,18 @@ class MediaController(private val context: Context) {
         return "Önceki şarkıya geçildi."
     }
 
+    fun seekBy(deltaSeconds: Int): String {
+        val key = if (deltaSeconds >= 0) KeyEvent.KEYCODE_MEDIA_FAST_FORWARD else KeyEvent.KEYCODE_MEDIA_REWIND
+        val sent = dispatchMediaKey(key)
+        val absSec = kotlin.math.abs(deltaSeconds)
+        return if (sent) {
+            if (deltaSeconds >= 0) "Aktif oynatıcıya ileri sarma ($absSec sn) komutu gönderildi. Bazı uygulamalar sabit aralıkla sarabilir."
+            else "Aktif oynatıcıya geri sarma ($absSec sn) komutu gönderildi."
+        } else {
+            "Aktif medya oynatıcıda sarma desteklenmiyor."
+        }
+    }
+
     fun setVolumePercent(percent: Int): Int {
         val clamped = percent.coerceIn(0, 100)
         val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
