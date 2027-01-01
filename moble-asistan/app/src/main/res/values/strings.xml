@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Moble Asistan</string>
+    <string name="notification_access_label">Moble Asistan bildirim ve medya erişimi</string>
+</resources>

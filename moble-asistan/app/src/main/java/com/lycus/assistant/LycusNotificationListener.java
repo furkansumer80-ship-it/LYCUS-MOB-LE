@@ -27,7 +27,14 @@ public class LycusNotificationListener extends NotificationListenerService {
     private static String pendingPackage = null;
     private static String latestConversationPackage = null;
 
-    @Override public void onListenerConnected() { super.onListenerConnected(); instance = this; }
+    @Override public void onListenerConnected() {
+        super.onListenerConnected();
+        instance = this;
+        try {
+            StatusBarNotification[] active = getActiveNotifications();
+            if (active != null) for (StatusBarNotification notification : active) onNotificationPosted(notification);
+        } catch (SecurityException ignored) { }
+    }
     @Override public void onListenerDisconnected() { instance = null; super.onListenerDisconnected(); }
     public static boolean isConnected() { return instance != null; }
 
