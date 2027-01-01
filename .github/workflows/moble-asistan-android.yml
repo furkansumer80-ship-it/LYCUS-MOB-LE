@@ -24,6 +24,8 @@ jobs:
           java-version: '17'
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Install Android SDK 35
         run: sdkmanager 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'
       - name: Build APK
@@ -45,3 +47,4 @@ jobs:
           name: Moble Asistan build ${{ github.run_number }}
           body: Automated debug APK build. Enable installation from this source on Android when prompted.
           files: dist/Moble-Asistan.apk
+
