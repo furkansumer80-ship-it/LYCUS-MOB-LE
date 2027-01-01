@@ -2,7 +2,7 @@
 
 ## Uygulama neye erişir?
 
-- **Mikrofon:** Yalnızca kullanıcı konuşma düğmesine dokunduğunda sesli komut almak için. Uygulama sürekli arka planda dinleme yapmaz.
+- **Mikrofon:** Kullanıcı bir konuşma oturumu başlattığında, uygulama ekrandayken sesli komut almak için. Kullanıcı düğmeyle veya “dinlemeyi durdur” komutuyla kapatabilir; uygulama arka planda dinlemez.
 - **Bildirim ve medya erişimi:** Kullanıcı Android ayarlarında ayrıca etkinleştirirse, WhatsApp, Instagram ve Gmail bildirimlerinin başlık/önizleme metni okunur. Aynı erişim aktif medya oturumunu bulup oynat/duraklat/önceki/sonraki kontrollerini kullanır.
 
 ## Veri kullanımı

@@ -3,21 +3,22 @@ package com.lycus.assistant;
 import android.app.Notification;
 import android.app.RemoteInput;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.media.AudioManager;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 public class LycusNotificationListener extends NotificationListenerService {
     private static LycusNotificationListener instance;
+    private static Context appContext;
     private static final String WA = "com.whatsapp";
     private static final String IG = "com.instagram.android";
     private static final String GMAIL = "com.google.android.gm";
@@ -37,13 +38,13 @@ public class LycusNotificationListener extends NotificationListenerService {
     }
     @Override public void onListenerDisconnected() { instance = null; super.onListenerDisconnected(); }
     public static boolean isConnected() { return instance != null; }
+    public static void setApplicationContext(Context context) { appContext = context == null ? null : context.getApplicationContext(); }
 
     @Override public void onNotificationPosted(StatusBarNotification sbn) {
         String pkg = sbn.getPackageName();
         if (!pkg.equals(WA) && !pkg.equals(IG) && !pkg.equals(GMAIL)) return;
         Notification n = sbn.getNotification();
         if (n == null || n.extras == null) return;
-        CharSequence title = n.extras.getCharSequence(Notification.EXTRA_TITLE);
         CharSequence text = n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
         if (text == null) text = n.extras.getCharSequence(Notification.EXTRA_TEXT);
         if (text == null) return;
@@ -74,47 +75,49 @@ public class LycusNotificationListener extends NotificationListenerService {
     }
 
     public static String handleCommand(String raw) {
-        String c = normalize(raw);
-        if (c.equals("gonder") || c.equals("evet gonder") || c.equals("onayla gonder")) {
-            return sendPendingReply();
+        List<TurkishCommandParser.Result> commands = TurkishCommandParser.parseSequence(raw);
+        if (commands.size() > 1) {
+            ArrayList<String> responses = new ArrayList<>();
+            for (TurkishCommandParser.Result command : commands) responses.add(handleOne(command));
+            return String.join(" Sonra: ", responses);
         }
-        if (c.equals("iptal") || c.equals("vazgec")) { pendingReply = null; pendingPackage = null; return "Cevap iptal edildi."; }
-        if (containsAny(c, "sonraki", "ileri sar", "sonraki sarki", "atla", "ileri al")) return control("next", c);
-        if (containsAny(c, "onceki", "önceki", "geri sar", "geri al", "bir onceki sarki")) return control("previous", c);
-        if (containsAny(c, "duraklat", "muzigi durdur", "muzik durdur", "muzigi kapat", "pause")) return control("pause", c);
-        if (containsAny(c, "devam et", "cal", "oynat", "muzigi ac", "play")) return control("play", c);
-        if (containsAny(c, "mesajlari oku", "mesajlarimi oku", "bildirimleri oku", "yeni mesaj var mi", "ne yazmis")) return readPending();
-        if (containsAny(c, "maili oku", "mailleri oku", "e postalari oku", "epostalarimi oku", "gmaili oku", "mail var mi")) return readPackage(GMAIL);
-        if (containsAny(c, "instagram mesajlarini oku", "instagrami oku")) return readPackage(IG);
-        if (containsAny(c, "whatsapp mesajlarini oku", "whatsappi oku")) return readPackage(WA);
-
-        String body = extractReply(raw);
-        if (body != null && !body.trim().isEmpty()) {
-            String pkg = c.contains("instagram") ? IG : (c.contains("whatsapp") ? WA : latestReplyPackage());
-            if (pkg == null) return "Yanıtlanacak son WhatsApp veya Instagram bildirimi yok.";
-            if (!latest.containsKey(pkg)) return "Bu uygulamadan yanıtlanacak bir bildirim yok.";
-            pendingReply = body.trim(); pendingPackage = pkg;
-            CharSequence who = latest.get(pkg).getNotification().extras.getCharSequence(Notification.EXTRA_TITLE);
-            return "Gönderilecek cevap " + (who == null ? "son gönderene" : who) + " kişisine: " + pendingReply + ".";
-        }
-        return "Komutu anlayamadım. Örnek: ‘mesajları oku’, ‘müziği duraklat’, ‘son mesaja cevap ver: tamam’ veya ‘maili oku’.";
+        return handleOne(commands.get(0));
     }
 
-    private static String extractReply(String raw) {
-        String[] markers = {"cevap ver", "cevapla", "şunu gönder", "sunu gonder", "diye yaz", "şöyle yaz", "soyle yaz"};
-        String lower = raw.toLowerCase(new Locale("tr", "TR"));
-        for (String marker : markers) {
-            int i = lower.indexOf(marker);
-            if (i >= 0) {
-                String result = raw.substring(i + marker.length()).replaceFirst("^[\\s:,.]+", "").trim();
-                if (result.startsWith("diye ")) result = result.substring(5).trim();
-                return result;
-            }
+    private static String handleOne(TurkishCommandParser.Result command) {
+        switch (command.type) {
+            case SEND_CONFIRM: return sendPendingReply();
+            case CANCEL:
+                pendingReply = null; pendingPackage = null;
+                return "Cevap iptal edildi.";
+            case NEXT_TRACK: return control("next");
+            case PREVIOUS_TRACK: return control("previous");
+            case SEEK_FORWARD: return control("seekForward");
+            case SEEK_BACKWARD: return control("seekBackward");
+            case RESTART_TRACK: return control("restart");
+            case VOLUME_UP: return control("volumeUp");
+            case VOLUME_DOWN: return control("volumeDown");
+            case MUTE: return control("mute");
+            case UNMUTE: return control("unmute");
+            case PAUSE: return control("pause");
+            case PLAY: return control("play");
+            case READ_ALL: return readPending();
+            case READ_EMAIL: return readPackage(GMAIL);
+            case READ_INSTAGRAM: return readPackage(IG);
+            case READ_WHATSAPP: return readPackage(WA);
+            case REPLY:
+                synchronized (latest) {
+                    String pkg = "instagram".equals(command.appHint) ? IG : "whatsapp".equals(command.appHint) ? WA : latestConversationPackage;
+                    if (pkg == null) return "Yanıtlanacak son WhatsApp veya Instagram bildirimi yok.";
+                    StatusBarNotification notification = latest.get(pkg);
+                    if (notification == null) return "Bu uygulamadan yanıtlanacak bir bildirim yok.";
+                    pendingReply = command.replyText; pendingPackage = pkg;
+                    CharSequence who = notification.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE);
+                    return "Gönderilecek cevap " + (who == null ? "son gönderene" : who) + " kişisine: " + pendingReply + ".";
+                }
+            default:
+                return "Komutu anlayamadım. Örnek: ‘mesajları oku’, ‘müziği duraklat’, ‘son mesaja cevap ver: tamam’ veya ‘maili oku’.";
         }
-        return null;
-    }
-    private static String latestReplyPackage() {
-        return latestConversationPackage;
     }
     private static String sendPendingReply() {
         if (pendingReply == null || pendingPackage == null) return "Onaylanacak bekleyen bir cevap yok.";
@@ -152,27 +155,50 @@ public class LycusNotificationListener extends NotificationListenerService {
             return out.length() == 0 ? "" : out.toString();
         }
     }
-    private static String control(String action, String c) {
+    private static String control(String action) {
         LycusNotificationListener service = instance;
+        if (action.startsWith("volume") || action.equals("mute") || action.equals("unmute")) {
+            Context context = service != null ? service : appContext;
+            if (context == null) return "Ses kontrolü için uygulamayı açıp tekrar dene.";
+            AudioManager audio = (AudioManager) context.getSystemService(AUDIO_SERVICE);
+            if (action.equals("volumeUp")) audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0);
+            else if (action.equals("volumeDown")) audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0);
+            else if (action.equals("mute")) audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0);
+            else audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0);
+            return action.equals("volumeUp") ? "Müzik sesi artırıldı." : action.equals("volumeDown") ? "Müzik sesi azaltıldı." : action.equals("mute") ? "Müzik sessize alındı." : "Müziğin sesi açıldı.";
+        }
         if (service == null) return "Medya erişimi kapalı. Bildirim erişimini ayarlardan aç.";
         try {
             MediaSessionManager manager = (MediaSessionManager) service.getSystemService(MEDIA_SESSION_SERVICE);
             List<MediaController> sessions = manager.getActiveSessions(new ComponentName(service, LycusNotificationListener.class));
-            for (MediaController m : sessions) {
-                MediaController.TransportControls t = m.getTransportControls();
-                if (action.equals("next")) t.skipToNext();
-                else if (action.equals("previous")) t.skipToPrevious();
-                else if (action.equals("pause")) t.pause();
-                else t.play();
-                return action.equals("next") ? "Sonraki parçaya geçildi." : action.equals("previous") ? "Önceki parçaya geçildi." : action.equals("pause") ? "Müzik duraklatıldı." : "Müzik devam ediyor.";
+            MediaController selected = null;
+            for (MediaController media : sessions) {
+                if (selected == null) selected = media;
+                if (media.getPlaybackState() != null && media.getPlaybackState().getState() == android.media.session.PlaybackState.STATE_PLAYING) { selected = media; break; }
             }
-            return "Kontrol edilecek etkin bir müzik oturumu bulunamadı.";
+            if (selected == null) return "Kontrol edilecek etkin bir müzik oturumu bulunamadı.";
+            MediaController.TransportControls controls = selected.getTransportControls();
+            if (action.equals("next")) controls.skipToNext();
+            else if (action.equals("previous")) controls.skipToPrevious();
+            else if (action.equals("pause")) controls.pause();
+            else if (action.equals("seekForward") || action.equals("seekBackward") || action.equals("restart")) {
+                android.media.session.PlaybackState playback = selected.getPlaybackState();
+                if (playback == null || (playback.getActions() & android.media.session.PlaybackState.ACTION_SEEK_TO) == 0)
+                    return "Bu müzik uygulaması parça içinde sarmayı desteklemiyor.";
+                if (action.equals("restart")) controls.seekTo(0L);
+                else {
+                    long delta = action.equals("seekForward") ? 15000L : -15000L;
+                    controls.seekTo(Math.max(0L, playback.getPosition() + delta));
+                }
+            } else controls.play();
+            if (action.equals("next")) return "Sonraki parçaya geçildi.";
+            if (action.equals("previous")) return "Önceki parçaya geçildi.";
+            if (action.equals("pause")) return "Müzik duraklatıldı.";
+            if (action.equals("seekForward")) return "Müzikte 15 saniye ileri sarıldı.";
+            if (action.equals("seekBackward")) return "Müzikte 15 saniye geri sarıldı.";
+            if (action.equals("restart")) return "Parçanın başına dönüldü.";
+            return "Müzik devam ediyor.";
         } catch (SecurityException e) { return "Medya oturumu izni kapalı. Bildirim erişimini Lycus için aç."; }
     }
-    private static String normalize(String s) {
-        String x = s.toLowerCase(new Locale("tr", "TR")).replace('ı', 'i');
-        return Normalizer.normalize(x, Normalizer.Form.NFD).replaceAll("\\p{M}", "").replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
-    }
-    private static boolean containsAny(String s, String... words) { for (String w : words) if (s.contains(normalize(w))) return true; return false; }
     private static String appName(String pkg) { return pkg.equals(WA) ? "WhatsApp" : pkg.equals(IG) ? "Instagram" : "Gmail"; }
 }
