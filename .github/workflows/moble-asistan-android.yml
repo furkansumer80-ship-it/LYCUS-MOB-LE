@@ -1,0 +1,47 @@
+name: Moble Asistan Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'moble-asistan/**'
+      - '.github/workflows/moble-asistan-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android SDK 35
+        run: sdkmanager 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build APK
+        run: ./gradlew -p moble-asistan --no-daemon assembleDebug
+      - name: Name APK
+        run: |
+          mkdir -p dist
+          cp moble-asistan/app/build/outputs/apk/debug/app-debug.apk dist/Moble-Asistan.apk
+      - name: Keep APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Moble-Asistan-APK
+          path: dist/Moble-Asistan.apk
+          if-no-files-found: error
+      - name: Publish phone download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: moble-asistan-${{ github.run_number }}
+          name: Moble Asistan build ${{ github.run_number }}
+          body: Automated debug APK build. Enable installation from this source on Android when prompted.
+          files: dist/Moble-Asistan.apk
